@@ -256,3 +256,12 @@ test("many equal keys are slow for every method, and stop too", () => {
     expect(stopped!.comparisons).toBeGreaterThanOrEqual(pairs);
   }
 });
+
+test("the nested loop cost puts the better table outside, and matches a real run", () => {
+  const query = bind(`SELECT name ${JOIN} WHERE t.id = 7`);
+  const hash = executeJoin(query, { method: "hash" });
+  expect(hash).toMatchObject({ nestedLoopComparisons: 4, complete: true });
+  expect(executeJoin(query, { outerSide: "right" }).comparisons).toBe(4);
+  expect(join(`SELECT name ${JOIN} LIMIT 1`).complete).toBe(false);
+  expect(join(`SELECT name ${JOIN}`, "left", 5).complete).toBe(false);
+});

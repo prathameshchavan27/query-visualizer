@@ -30,6 +30,10 @@ export interface JoinResult {
   /** Comparisons between the two tables, not those used for sorting. */
   comparisons: number;
   stopped: JoinWork["stopped"];
+  /** False if LIMIT, or a stop, ended the join before its last row. */
+  complete: boolean;
+  /** What a full nested loop needs, with the better table outside. */
+  nestedLoopComparisons: number;
   /** What the method built along the way. */
   detail:
     | { method: "nestedLoop" }
@@ -56,7 +60,12 @@ export function executeJoin(query: BoundQuery, options: JoinOptions = {}): JoinR
   const { outer, inner, steps } = work;
   const [found, detail] = start(query, work, method, outerSide);
 
-  let pairs = found;
+  let complete = false;
+  function* tracked() {
+    yield* found;
+    complete = work.stopped === null;
+  }
+  let pairs: Generator<FoundPair> = tracked();
   // Sorting only some of the matches would put the wrong rows first.
   if (query.orderBy.length > 0) {
     pairs = sort(pairs, query.orderBy, steps, () => work.stopped === null);
@@ -78,8 +87,19 @@ export function executeJoin(query: BoundQuery, options: JoinOptions = {}): JoinR
     outerRowsKept: work.outerRowsKept,
     comparisons: work.comparisons,
     stopped: work.stopped,
+    complete,
+    nestedLoopComparisons: nestedLoopCost(work),
     detail,
   };
+}
+
+function nestedLoopCost({ outer, inner, keepsOuter, keepsInner }: JoinWork): number {
+  const kept = ({ table }: JoinSide, keeps: (row: Row) => boolean) =>
+    table.pages.reduce((sum, page) => sum + page.rows.filter(keeps).length, 0);
+  return Math.min(
+    kept(outer, keepsOuter) * inner.table.rowCount,
+    kept(inner, keepsInner) * outer.table.rowCount,
+  );
 }
 
 function start(
