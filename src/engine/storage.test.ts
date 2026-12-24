@@ -35,12 +35,14 @@ test("text is measured in bytes, not characters", () => {
 
 test("sample tables are complete, repeatable and correctly paged", () => {
   const tables = createSampleTables();
-  expect(tables.map((t) => t.rowCount)).toEqual([USER_COUNT, ORDER_COUNT]);
+  expect(tables.map((t) => t.rowCount)).toEqual([USER_COUNT, ORDER_COUNT, 5]);
   expect(createSampleTables()).toEqual(tables);
 
   for (const table of tables) {
-    const ids = table.pages.flatMap((page) => page.rows.map((row) => row[0]));
-    expect(ids).toEqual(Array.from({ length: table.rowCount }, (_, i) => i + 1));
+    if (table.columns[0]!.name === "id") {
+      const ids = table.pages.flatMap((page) => page.rows.map((row) => row[0]));
+      expect(ids).toEqual(Array.from({ length: table.rowCount }, (_, i) => i + 1));
+    }
     for (const page of table.pages) {
       expect(page.usedBytes).toBe(page.rows.reduce((sum, r) => sum + rowBytes(r), 0));
       expect(page.usedBytes).toBeLessThanOrEqual(PAGE_BYTES);

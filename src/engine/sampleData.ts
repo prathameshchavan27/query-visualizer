@@ -43,11 +43,26 @@ export function createSampleTables(): Table[] {
     insertRow(orders, [id, between(1, USER_COUNT), between(50, 5000), pick(STATUSES)]);
   }
 
+  // Small enough to follow every step of a join. Nobody lives in Jaipur.
+  const cities = createTable("cities", [
+    { name: "name", type: "text" },
+    { name: "state", type: "text" },
+  ]);
+  for (const row of [
+    ["Mumbai", "Maharashtra"],
+    ["Delhi", "Delhi"],
+    ["Pune", "Maharashtra"],
+    ["Goa", "Goa"],
+    ["Jaipur", "Rajasthan"],
+  ]) {
+    insertRow(cities, row);
+  }
+
   createIndex(users, ["id"], true);
   createIndex(users, ["city"], false);
   createIndex(orders, ["id"], true);
   createIndex(orders, ["user_id"], false);
-  return [users, orders];
+  return [users, orders, cities];
 }
 
 /** A small repeatable random number generator (mulberry32). */

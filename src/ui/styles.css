@@ -121,7 +121,7 @@ section > p { margin: 0; }
 .lane strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
 .bar { height: 10px; background: var(--line); }
 .bar span { display: block; height: 100%; background: var(--accent); }
-.verdict { min-height: 3em; }
+.verdict, .join-note { min-height: 3em; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; }
 .examples .tab, .run .tab { margin: 0; }
 
@@ -162,5 +162,6 @@ th { position: sticky; top: 0; background: var(--panel); }
   .stages, .workspace { grid-template-columns: 1fr; }
   .counters { grid-template-columns: 1fr 1fr; }
   .lanes { gap: 14px; }
+  .lane .rows { max-height: 220px; }
   .stages li + li { border-left: 0; border-top: 1px solid var(--line); }
 }

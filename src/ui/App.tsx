@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import {
   bindQuery,
   createSampleTables,
+  executeJoin,
   executeQuery,
   findIndexInWrongOrder,
   findIndexLookups,
@@ -10,11 +11,13 @@ import {
   stages,
   type BoundQuery,
   type IndexLookup,
+  type JoinResult,
   type Query,
   type QueryResult,
   type Table,
 } from "../engine";
 import { ErrorMessage } from "./ErrorMessage";
+import { JoinView } from "./JoinView";
 import { QueryStructure } from "./QueryStructure";
 import { RaceView } from "./RaceView";
 import { RunView } from "./RunView";
@@ -27,15 +30,24 @@ const RACES = [
   { name: "A common city", sql: "SELECT name, city\nFROM users\nWHERE city = 'Mumbai'" },
   { name: "Just one from Mumbai", sql: "SELECT name, city\nFROM users\nWHERE city = 'Mumbai'\nLIMIT 1" },
 ];
+const JOINS = [
+  { name: "Three users", sql: "SELECT users.name, users.city, cities.state\nFROM users\nJOIN cities ON cities.name = users.city\nLIMIT 3" },
+  { name: "Everyone in each city", sql: "SELECT cities.state, users.name\nFROM cities\nJOIN users ON users.city = cities.name" },
+  { name: "One user with orders", sql: "SELECT users.name, orders.amount\nFROM users\nJOIN orders ON orders.user_id = users.id\nWHERE users.id = 42" },
+  { name: "Every order", sql: "SELECT users.name, orders.amount\nFROM users\nJOIN orders ON orders.user_id = users.id" },
+];
 const tables = createSampleTables();
 const builtInIndexes = new Set(tables.flatMap((table) => table.indexes));
 
 /** The choice in the "Find rows with" list, other than an index name. */
 const FULL_SCAN = "full scan";
 
-type Run = { id: number; sql: string; table: Table } & (
-  | { kind: "single"; method: string; result: QueryResult }
-  | { kind: "race"; indexRun: QueryResult; scanRun: QueryResult }
+type OuterSide = "left" | "right";
+
+type Run = { id: number; sql: string } & (
+  | { kind: "single"; table: Table; method: string; result: QueryResult }
+  | { kind: "join"; outerSide: OuterSide; result: JoinResult }
+  | { kind: "race"; table: Table; indexRun: QueryResult; scanRun: QueryResult }
 );
 
 interface Check {
@@ -61,6 +73,7 @@ export function App() {
   const [sql, setSql] = useState(EXAMPLE);
   const [lastRun, setLastRun] = useState<Run>();
   const [chosen, setChosen] = useState<string | null>(null);
+  const [outerSide, setOuterSide] = useState<OuterSide>("left");
   const [, setIndexChanges] = useState(0);
   const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
   const lookups = bound ? findIndexLookups(bound) : [];
@@ -71,8 +84,22 @@ export function App() {
 
   function run() {
     if (!bound) return;
+    if (bound.join) return join(sql, bound, outerSide);
     const result = executeQuery(bound, method === FULL_SCAN ? null : lookup);
     setLastRun({ kind: "single", id, sql, method, table: bound.table, result });
+  }
+
+  function join(joinSql: string, bound: BoundQuery, side: OuterSide) {
+    const result = executeJoin(bound, side);
+    setLastRun({ kind: "join", id, sql: joinSql, outerSide: side, result });
+  }
+
+  function joinExample(exampleSql: string) {
+    const { bound } = checkSql(exampleSql);
+    if (!bound) return;
+    setSql(exampleSql);
+    setOuterSide("left");
+    join(exampleSql, bound, "left");
   }
 
   function raceExample(exampleSql: string) {
@@ -94,10 +121,11 @@ export function App() {
   }
 
   // A run is hidden once the query, or the way to find rows, no longer matches it.
-  const current =
-    lastRun?.sql === sql && (lastRun.kind === "race" || lastRun.method === method)
-      ? lastRun
-      : null;
+  const upToDate =
+    lastRun?.sql === sql &&
+    (lastRun.kind === "race" ||
+      (lastRun.kind === "join" ? lastRun.outerSide === outerSide : lastRun.method === method));
+  const current = upToDate ? lastRun : null;
   const wrongOrder = bound ? findIndexInWrongOrder(bound) : null;
   const close = () => setLastRun(undefined);
 
@@ -130,9 +158,22 @@ export function App() {
           />
           <div className="run">
             <button disabled={!bound} onClick={run}>Run query</button>
-            <button className="tab" disabled={!lookup} onClick={() => race(sql, bound, lookup)}>
-              Race index against full scan
-            </button>
+            {bound?.join ? (
+              <label>
+                Outer loop{" "}
+                <select
+                  value={outerSide}
+                  onChange={(event) => setOuterSide(event.target.value as OuterSide)}
+                >
+                  <option value="left">{bound.name}</option>
+                  <option value="right">{bound.join.name}</option>
+                </select>
+              </label>
+            ) : (
+              <button className="tab" disabled={!lookup} onClick={() => race(sql, bound, lookup)}>
+                Race index against full scan
+              </button>
+            )}
             {lookup && (
               <label>
                 Find rows with{" "}
@@ -145,7 +186,7 @@ export function App() {
               </label>
             )}
           </div>
-          {bound?.where && !lookup && (
+          {bound?.where && !bound.join && !lookup && (
             <p className="note">
               No index fits this query, so it needs a full scan.{" "}
               {wrongOrder
@@ -154,6 +195,13 @@ export function App() {
             </p>
           )}
           {error && <ErrorMessage sql={sql} error={error} />}
+
+          <h2>Joins to try</h2>
+          <div className="examples">
+            {JOINS.map(({ name, sql }) => (
+              <button key={name} className="tab" onClick={() => joinExample(sql)}>{name}</button>
+            ))}
+          </div>
 
           <h2>Races to try</h2>
           <div className="examples">
@@ -172,6 +220,9 @@ export function App() {
         <div className="output">
           {current?.kind === "single" && (
             <RunView key={current.id} table={current.table} result={current.result} onClose={close} />
+          )}
+          {current?.kind === "join" && (
+            <JoinView key={current.id} result={current.result} onClose={close} />
           )}
           {current?.kind === "race" && (
             <RaceView

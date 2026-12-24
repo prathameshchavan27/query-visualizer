@@ -3,7 +3,7 @@
 import { formatKey, type QueryResult, type Step, type Table } from "../engine";
 import type { Playback } from "./playback";
 
-const count = (n: number, noun: string) =>
+export const count = (n: number, noun: string) =>
   `${n.toLocaleString("en")} ${noun}${n === 1 ? "" : "s"}`;
 
 export function describe(now: Playback, result: QueryResult): string {

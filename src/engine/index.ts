@@ -24,6 +24,12 @@ export {
 } from "./btree";
 export { bindQuery, type BoundQuery } from "./binder";
 export { executeQuery, type QueryResult, type Step } from "./executor";
+export {
+  executeJoin,
+  type JoinResult,
+  type JoinSide,
+  type JoinStep,
+} from "./join";
 export { parseQuery } from "./parser";
 export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";

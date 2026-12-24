@@ -3,20 +3,39 @@
 // ones that do not exist, and replace the rest with their place in the row.
 
 import { QueryError } from "./queryError";
-import type { ColumnRef, ComparisonOperator, Condition, Operand, Query } from "./query";
+import type {
+  ColumnRef,
+  ComparisonOperator,
+  Condition,
+  Operand,
+  Query,
+  TableRef,
+} from "./query";
 import type { Column, Table } from "./storage";
 import type { Value } from "./values";
 
 export interface BoundQuery {
   table: Table;
+  /** What the query calls the table: its alias, or its own name. */
+  name: string;
+  join: BoundJoin | null;
   columns: OutputColumn[];
   where: BoundCondition | null;
   orderBy: BoundSortKey[];
   limit: number | null;
 }
 
+export interface BoundJoin {
+  table: Table;
+  name: string;
+  on: BoundCondition;
+}
+
+/**
+ * Column positions count from the first table. In a join, the second table's
+ * columns follow, as if each pair of rows were one long row.
+ */
 export interface OutputColumn extends Column {
-  /** Position of the value in the table's rows. */
   index: number;
 }
 
@@ -36,29 +55,37 @@ export type BoundCondition =
   | { kind: "not"; condition: BoundCondition };
 
 export function bindQuery(query: Query, tables: readonly Table[]): BoundQuery {
-  const table = tables.find((t) => t.name === query.from.name);
-  if (!table) {
-    const names = tables.map((t) => t.name).join(", ");
-    throw new QueryError(
-      `There is no table called ${query.from.name}. Try: ${names}`,
-      query.from.position,
-    );
-  }
-  rejectUnfinished(query);
+  const [join, another] = query.joins;
+  if (another) throw new QueryError("Only one JOIN can run for now", another.table.position);
 
-  const scope: Scope = { table, name: query.from.alias ?? table.name };
+  const from = findTable(query.from, tables, 0);
+  const scope: Scope = [from];
+  if (join) {
+    const joined = findTable(join.table, tables, from.table.columns.length);
+    if (joined.name === from.name) {
+      throw new QueryError(
+        `Two tables are called ${from.name}. Add another name after one, as in ${joined.table.name} b`,
+        join.table.position,
+      );
+    }
+    scope.push(joined);
+  }
+
   const columns = query.columns.flatMap((item): OutputColumn[] => {
     if (item.kind === "all") {
-      checkPrefix(item.table, item.position, scope);
-      return table.columns.map((column, index) => ({ ...column, index }));
+      return tablesFor(item.table, item.position, scope).flatMap(({ table, start }) =>
+        table.columns.map((column, i) => ({ ...column, index: start + i })),
+      );
     }
     const index = findColumn(item.column, scope);
-    const column = table.columns[index]!;
+    const column = columnAt(index, scope);
     return [{ name: item.alias ?? column.name, type: column.type, index }];
   });
 
   return {
-    table,
+    table: from.table,
+    name: from.name,
+    join: join ? { ...scope[1]!, on: bindCondition(join.on, scope) } : null,
     columns,
     where: query.where && bindCondition(query.where, scope),
     orderBy: query.orderBy.map(({ column, direction }) => ({
@@ -79,16 +106,23 @@ function findSortColumn(
   return output ? output.index : findColumn(ref, scope);
 }
 
-/** Clauses that parse but have no engine support yet. */
-function rejectUnfinished(query: Query): void {
-  const [join] = query.joins;
-  if (join) throw new QueryError("JOIN cannot run yet", join.table.position);
-}
+/** The tables a query can see, under the names the query uses for them. */
+type Scope = ScopedTable[];
 
-/** The table a query can see, under the name the query uses for it. */
-interface Scope {
+interface ScopedTable {
   table: Table;
   name: string;
+  /** Position of the table's first column. */
+  start: number;
+}
+
+function findTable(ref: TableRef, tables: readonly Table[], start: number): ScopedTable {
+  const table = tables.find((t) => t.name === ref.name);
+  if (!table) {
+    const names = tables.map((t) => t.name).join(", ");
+    throw new QueryError(`There is no table called ${ref.name}. Try: ${names}`, ref.position);
+  }
+  return { table, name: ref.alias ?? table.name, start };
 }
 
 function bindCondition(condition: Condition, scope: Scope): BoundCondition {
@@ -121,23 +155,43 @@ function bindOperand(operand: Operand, scope: Scope): BoundOperand {
 }
 
 function findColumn(ref: ColumnRef, scope: Scope): number {
-  checkPrefix(ref.table, ref.position, scope);
-  const index = scope.table.columns.findIndex((c) => c.name === ref.name);
-  if (index === -1) {
-    const names = scope.table.columns.map((c) => c.name).join(", ");
+  const candidates = tablesFor(ref.table, ref.position, scope);
+  const found = candidates.flatMap(({ table, name, start }) => {
+    const i = table.columns.findIndex((column) => column.name === ref.name);
+    return i === -1 ? [] : [{ name, index: start + i }];
+  });
+  if (found.length > 1) {
+    const choices = found.map(({ name }) => `${name}.${ref.name}`).join(" or ");
+    throw new QueryError(`Both tables have a column called ${ref.name}. Write ${choices}`, ref.position);
+  }
+  if (!found[0]) {
+    const [only, ...others] = candidates;
     throw new QueryError(
-      `${scope.table.name} has no column called ${ref.name}. Try: ${names}`,
+      others.length > 0
+        ? `Neither table has a column called ${ref.name}`
+        : `${only!.table.name} has no column called ${ref.name}. Try: ${only!.table.columns.map((c) => c.name).join(", ")}`,
       ref.position,
     );
   }
-  return index;
+  return found[0].index;
 }
 
-/** Checks the part before the dot. An alias replaces the table's own name. */
-function checkPrefix(prefix: string | null, position: number, scope: Scope): void {
-  if (prefix !== null && prefix !== scope.name) {
-    throw new QueryError(`Use ${scope.name} instead of ${prefix} here`, position);
+function columnAt(index: number, scope: Scope): Column {
+  return scope.flatMap(({ table }) => table.columns)[index]!;
+}
+
+/**
+ * The tables a name can refer to: the one before the dot, or all of them if
+ * there is no dot. An alias replaces the table's own name.
+ */
+function tablesFor(prefix: string | null, position: number, scope: Scope): Scope {
+  if (prefix === null) return scope;
+  const found = scope.filter(({ name }) => name === prefix);
+  if (found.length === 0) {
+    const names = scope.map(({ name }) => name).join(" or ");
+    throw new QueryError(`Use ${names} instead of ${prefix} here`, position);
   }
+  return found;
 }
 
 function checkComparable(left: Operand, right: Operand, scope: Scope): void {
@@ -155,7 +209,7 @@ function checkComparable(left: Operand, right: Operand, scope: Scope): void {
 /** Null for a NULL literal, which can be compared with any type. */
 function typeOf(operand: Operand, scope: Scope): "number" | "text value" | null {
   if (operand.kind === "column") {
-    const column = scope.table.columns[findColumn(operand, scope)]!;
+    const column = columnAt(findColumn(operand, scope), scope);
     return column.type === "integer" ? "number" : "text value";
   }
   if (operand.value === null) return null;

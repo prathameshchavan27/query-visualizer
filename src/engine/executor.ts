@@ -6,12 +6,18 @@ import { searchIndex } from "./btree";
 import type { Column, RowId, Table } from "./storage";
 import { compareValues, type Row, type Value } from "./values";
 
+export interface SortStep {
+  kind: "sort";
+  rowCount: number;
+  comparisons: number;
+}
+
 export type Step =
   /** `entry` is the entry followed or matched, or null if none matched. */
   | { kind: "readIndexPage"; page: number; entry: number | null }
   | { kind: "readPage"; table: string; page: number }
   | { kind: "checkRow"; page: number; slot: number; matched: boolean }
-  | { kind: "sort"; rowCount: number; comparisons: number }
+  | SortStep
   | { kind: "returnRow"; page: number; slot: number };
 
 export interface QueryResult {
@@ -31,6 +37,7 @@ export function executeQuery(
   query: BoundQuery,
   lookup: IndexLookup | null = null,
 ): QueryResult {
+  if (query.join) throw new Error("Use executeJoin for a query with a JOIN");
   const steps: Step[] = [];
   const rows: Row[] = [];
 
@@ -108,7 +115,7 @@ function* indexScan(
 }
 
 /** Stops asking for rows once it has enough, which also stops the scan. */
-function* limit(found: Iterable<FoundRow>, count: number): Generator<FoundRow> {
+export function* limit<T>(found: Iterable<T>, count: number): Generator<T> {
   if (count === 0) return;
   let returned = 0;
   for (const row of found) {
@@ -120,14 +127,17 @@ function* limit(found: Iterable<FoundRow>, count: number): Generator<FoundRow> {
 
 /**
  * Must collect every row before returning the first one, because the row that
- * belongs at the top could be the last one found.
+ * belongs at the top could be the last one found. If `complete` says that some
+ * are missing, it returns none.
  */
-function* sort(
-  found: Iterable<FoundRow>,
+export function* sort<T extends { row: Row }>(
+  found: Iterable<T>,
   keys: readonly BoundSortKey[],
-  steps: Step[],
-): Generator<FoundRow> {
+  steps: { push(step: SortStep): unknown },
+  complete = () => true,
+): Generator<T> {
   const rows = [...found];
+  if (!complete()) return;
   let comparisons = 0;
   rows.sort((a, b) => {
     comparisons += 1;
