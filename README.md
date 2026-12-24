@@ -2,7 +2,7 @@
 
 See what a database does to answer a SQL query, step by step.
 
-**Status:** early development. `SELECT` with `WHERE`, `ORDER BY` and `LIMIT` runs on one table, using a full scan or a B-tree index. `JOIN` combines two tables with a nested loop, and you can choose which table is the outer one. You can add your own indexes, on one column or several. A race runs both side by side, including cases where the index loses. You can replay every page read and row check. Under Storage, **Practice tree** is a small B-tree where you can insert numbers and watch pages split. The hash join is next.
+**Status:** early development. `SELECT` with `WHERE`, `ORDER BY` and `LIMIT` runs on one table, using a full scan or a B-tree index. `JOIN` combines two tables with a nested loop, a hash join or a merge join, and you can switch between them to compare the work. You can add your own indexes, on one column or several. A race runs both side by side, including cases where the index loses. You can replay every page read and row check. Under Storage, **Practice tree** is a small B-tree where you can insert numbers and watch pages split. A planner that picks the cheapest method is next.
 
 ## Run it
 

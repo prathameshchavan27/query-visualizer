@@ -25,6 +25,19 @@ export interface JoinPlayback {
   rowsReturned: number;
   lastReturned: { outer: RowId; inner: RowId } | null;
   sorted: boolean;
+  /** Hash join: the bucket in use, and how many of its entries are filled in. */
+  bucket: { id: number; entries: number } | null;
+  /** The latest entry added or compared. */
+  entry: number | null;
+  /** The outcome of each entry compared so far. */
+  entriesChecked: boolean[];
+  bucketsFilled: Set<number>;
+  rowsHashed: number;
+  probing: boolean;
+  /** Merge join: each side's place in its sorted list, once it has one. */
+  place: { outer: number; inner: number } | null;
+  sidesSorted: number;
+  sortComparisons: number;
 }
 
 const newSide = (): LoopSide => ({
@@ -45,6 +58,15 @@ export function joinPlaybackAt(steps: readonly JoinStep[], position: number): Jo
   let rowsReturned = 0;
   let lastReturned: JoinPlayback["lastReturned"] = null;
   let sorted = false;
+  let bucket: JoinPlayback["bucket"] = null;
+  let entry: number | null = null;
+  let entriesChecked: boolean[] = [];
+  const bucketsFilled = new Set<number>();
+  let rowsHashed = 0;
+  let probing = false;
+  let place: JoinPlayback["place"] = null;
+  let sidesSorted = 0;
+  let sortComparisons = 0;
 
   for (let i = 0; i < position; i++) {
     const step = steps[i]!;
@@ -68,6 +90,42 @@ export function joinPlaybackAt(steps: readonly JoinStep[], position: number): Jo
         comparisons += 1;
         if (step.matched) matches += 1;
         break;
+      case "hashInnerRow":
+        visit(inner, step.slot, step.place !== null);
+        entry = step.place && step.place.entry;
+        bucket = step.place && { id: step.place.bucket, entries: step.place.entry + 1 };
+        if (step.place) {
+          bucketsFilled.add(step.place.bucket);
+          rowsHashed += 1;
+        }
+        break;
+      case "startProbe":
+        probing = true;
+        bucket = null;
+        entry = null;
+        break;
+      case "probeOuterRow":
+        visit(outer, step.slot, step.bucket !== null);
+        bucket = step.bucket === null ? null : { id: step.bucket, entries: Infinity };
+        entry = null;
+        entriesChecked = [];
+        if (step.bucket !== null) outerRowsKept += 1;
+        break;
+      case "compareEntry":
+        entry = step.entry;
+        entriesChecked[step.entry] = step.matched;
+        comparisons += 1;
+        if (step.matched) matches += 1;
+        break;
+      case "sortSide":
+        sidesSorted += 1;
+        sortComparisons += step.comparisons;
+        break;
+      case "compareSorted":
+        place = step;
+        comparisons += 1;
+        if (step.matched) matches += 1;
+        break;
       case "sort":
         sorted = true;
         break;
@@ -87,6 +145,15 @@ export function joinPlaybackAt(steps: readonly JoinStep[], position: number): Jo
     rowsReturned,
     lastReturned,
     sorted,
+    bucket,
+    entry,
+    entriesChecked,
+    bucketsFilled,
+    rowsHashed,
+    probing,
+    place,
+    sidesSorted,
+    sortComparisons,
   };
 }
 
@@ -103,11 +170,28 @@ function visit(side: LoopSide, slot: number, matched: boolean): void {
   if (matched) side.matched.add(side.page!);
 }
 
-/** The position just after the next outer row that is used, or the end. */
-export function nextOuterRow(steps: readonly JoinStep[], position: number): number {
-  const index = steps.findIndex(
-    (step, i) =>
-      i >= position && (step.kind === "sort" || (step.kind === "pickOuterRow" && step.kept)),
-  );
+/** The position just after the next row that is used, or the end. */
+export function nextRow(steps: readonly JoinStep[], position: number): number {
+  return after(steps, position, (step) => {
+    switch (step.kind) {
+      case "pickOuterRow": return step.kept;
+      case "hashInnerRow": return step.place !== null;
+      case "probeOuterRow": return step.bucket !== null;
+      default: return ["startProbe", "sortSide", "sort"].includes(step.kind);
+    }
+  });
+}
+
+/** The position just after the next phase starts or a sort ends, or the end. */
+export function nextPhase(steps: readonly JoinStep[], position: number): number {
+  return after(steps, position, ({ kind }) => ["startProbe", "sortSide", "sort"].includes(kind));
+}
+
+function after(
+  steps: readonly JoinStep[],
+  position: number,
+  isStop: (step: JoinStep) => boolean,
+): number {
+  const index = steps.findIndex((step, i) => i >= position && isStop(step));
   return index === -1 ? steps.length : index + 1;
 }

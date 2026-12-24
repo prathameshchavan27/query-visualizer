@@ -6,15 +6,18 @@ import {
   executeQuery,
   findIndexInWrongOrder,
   findIndexLookups,
+  joinMethods,
   parseQuery,
   QueryError,
   stages,
   type BoundQuery,
   type IndexLookup,
+  type JoinMethod,
   type JoinResult,
   type Query,
   type QueryResult,
   type Table,
+  type TableSide,
 } from "../engine";
 import { ErrorMessage } from "./ErrorMessage";
 import { JoinView } from "./JoinView";
@@ -42,11 +45,23 @@ const builtInIndexes = new Set(tables.flatMap((table) => table.indexes));
 /** The choice in the "Find rows with" list, other than an index name. */
 const FULL_SCAN = "full scan";
 
-type OuterSide = "left" | "right";
+const METHOD_NAMES: Record<JoinMethod, string> = {
+  nestedLoop: "Nested loop",
+  hash: "Hash join",
+  merge: "Merge join",
+};
+
+/**
+ * A hash join builds its table from the inner side, so the smaller one goes
+ * there. The other methods start with the FROM table outside.
+ */
+function defaultOuterSide({ table, join }: BoundQuery, method: JoinMethod): TableSide {
+  return method === "hash" && join && table.rowCount < join.table.rowCount ? "right" : "left";
+}
 
 type Run = { id: number; sql: string } & (
   | { kind: "single"; table: Table; method: string; result: QueryResult }
-  | { kind: "join"; outerSide: OuterSide; result: JoinResult }
+  | { kind: "join"; joinMethod: JoinMethod; outerSide: TableSide; result: JoinResult }
   | { kind: "race"; table: Table; indexRun: QueryResult; scanRun: QueryResult }
 );
 
@@ -73,33 +88,37 @@ export function App() {
   const [sql, setSql] = useState(EXAMPLE);
   const [lastRun, setLastRun] = useState<Run>();
   const [chosen, setChosen] = useState<string | null>(null);
-  const [outerSide, setOuterSide] = useState<OuterSide>("left");
+  const [chosenJoin, setChosenJoin] = useState<JoinMethod>("nestedLoop");
+  const [chosenSide, setChosenSide] = useState<TableSide | null>(null);
   const [, setIndexChanges] = useState(0);
   const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
   const lookups = bound ? findIndexLookups(bound) : [];
   // Without a choice that fits this query, use the best index.
   const lookup = lookups.find(({ index }) => index.name === chosen) ?? lookups[0] ?? null;
   const method = lookup && chosen !== FULL_SCAN ? lookup.index.name : FULL_SCAN;
+  const joins = bound?.join ? joinMethods(bound) : [];
+  const joinMethod = joins.includes(chosenJoin) ? chosenJoin : "nestedLoop";
+  const outerSide = chosenSide ?? (bound ? defaultOuterSide(bound, joinMethod) : "left");
   const id = (lastRun?.id ?? 0) + 1;
 
   function run() {
     if (!bound) return;
-    if (bound.join) return join(sql, bound, outerSide);
+    if (bound.join) return join(sql, bound, joinMethod, outerSide);
     const result = executeQuery(bound, method === FULL_SCAN ? null : lookup);
     setLastRun({ kind: "single", id, sql, method, table: bound.table, result });
   }
 
-  function join(joinSql: string, bound: BoundQuery, side: OuterSide) {
-    const result = executeJoin(bound, side);
-    setLastRun({ kind: "join", id, sql: joinSql, outerSide: side, result });
+  function join(joinSql: string, bound: BoundQuery, method: JoinMethod, side: TableSide) {
+    const result = executeJoin(bound, { method, outerSide: side });
+    setLastRun({ kind: "join", id, sql: joinSql, joinMethod: method, outerSide: side, result });
   }
 
   function joinExample(exampleSql: string) {
     const { bound } = checkSql(exampleSql);
     if (!bound) return;
     setSql(exampleSql);
-    setOuterSide("left");
-    join(exampleSql, bound, "left");
+    setChosenSide(null);
+    join(exampleSql, bound, chosenJoin, defaultOuterSide(bound, chosenJoin));
   }
 
   function raceExample(exampleSql: string) {
@@ -124,7 +143,9 @@ export function App() {
   const upToDate =
     lastRun?.sql === sql &&
     (lastRun.kind === "race" ||
-      (lastRun.kind === "join" ? lastRun.outerSide === outerSide : lastRun.method === method));
+      (lastRun.kind === "join"
+        ? lastRun.joinMethod === joinMethod && lastRun.outerSide === outerSide
+        : lastRun.method === method));
   const current = upToDate ? lastRun : null;
   const wrongOrder = bound ? findIndexInWrongOrder(bound) : null;
   const close = () => setLastRun(undefined);
@@ -159,16 +180,47 @@ export function App() {
           <div className="run">
             <button disabled={!bound} onClick={run}>Run query</button>
             {bound?.join ? (
-              <label>
-                Outer loop{" "}
-                <select
-                  value={outerSide}
-                  onChange={(event) => setOuterSide(event.target.value as OuterSide)}
-                >
-                  <option value="left">{bound.name}</option>
-                  <option value="right">{bound.join.name}</option>
-                </select>
-              </label>
+              <>
+                <label>
+                  Join method{" "}
+                  <select
+                    value={joinMethod}
+                    onChange={(event) => {
+                      setChosenJoin(event.target.value as JoinMethod);
+                      setChosenSide(null);
+                    }}
+                  >
+                    {joins.map((method) => (
+                      <option key={method} value={method}>{METHOD_NAMES[method]}</option>
+                    ))}
+                  </select>
+                </label>
+                {joinMethod === "nestedLoop" && (
+                  <label>
+                    Outer loop{" "}
+                    <select
+                      value={outerSide}
+                      onChange={(event) => setChosenSide(event.target.value as TableSide)}
+                    >
+                      <option value="left">{bound.name}</option>
+                      <option value="right">{bound.join.name}</option>
+                    </select>
+                  </label>
+                )}
+                {joinMethod === "hash" && (
+                  <label>
+                    Build from{" "}
+                    <select
+                      value={outerSide}
+                      onChange={(event) => setChosenSide(event.target.value as TableSide)}
+                    >
+                      {/* The table that is not outside is the one to build from. */}
+                      <option value="right">{bound.name}</option>
+                      <option value="left">{bound.join.name}</option>
+                    </select>
+                  </label>
+                )}
+              </>
             ) : (
               <button className="tab" disabled={!lookup} onClick={() => race(sql, bound, lookup)}>
                 Race index against full scan
@@ -186,6 +238,12 @@ export function App() {
               </label>
             )}
           </div>
+          {joins.length === 1 && (
+            <p className="note">
+              Only a nested loop can run this join. The other methods need two columns that
+              must be equal, such as users.id = orders.user_id.
+            </p>
+          )}
           {bound?.where && !bound.join && !lookup && (
             <p className="note">
               No index fits this query, so it needs a full scan.{" "}
