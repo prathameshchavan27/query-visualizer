@@ -2,7 +2,7 @@
 
 import type { BoundCondition, BoundQuery } from "./binder";
 import type { Index } from "./btree";
-import type { Value } from "./storage";
+import type { Value } from "./values";
 
 export interface IndexLookup {
   index: Index;

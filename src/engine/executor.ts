@@ -3,7 +3,8 @@
 import type { IndexLookup } from "./access";
 import type { BoundCondition, BoundOperand, BoundQuery, BoundSortKey } from "./binder";
 import { searchIndex } from "./btree";
-import { compareValues, type Column, type Row, type RowId, type Table, type Value } from "./storage";
+import type { Column, RowId, Table } from "./storage";
+import { compareValues, type Row, type Value } from "./values";
 
 export type Step =
   /** `entry` is the entry followed or matched, or null if none matched. */

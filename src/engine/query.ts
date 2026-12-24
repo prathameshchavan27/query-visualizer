@@ -1,7 +1,7 @@
 // The structure of a query. The parser produces it; the planner and the
 // engine read it. It contains only the SQL that this engine supports.
 
-import type { Value } from "./storage";
+import type { Value } from "./values";
 
 export interface Query {
   columns: SelectItem[];

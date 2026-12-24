@@ -5,7 +5,8 @@ import { createIndex, indexLevels, searchIndex, type Index } from "./btree";
 import { executeQuery, type Step } from "./executor";
 import { parseQuery } from "./parser";
 import { createSampleTables } from "./sampleData";
-import { createTable, insertRow, type Table, type Value } from "./storage";
+import { createTable, insertRow, type Table } from "./storage";
+import type { Value } from "./values";
 
 const tables = createSampleTables();
 const users = tables[0]!;

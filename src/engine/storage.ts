@@ -2,9 +2,7 @@
 // whole pages, so the number of pages touched is the main cost of a query.
 
 import type { Index } from "./btree";
-
-export type Value = number | string | null;
-export type Row = readonly Value[];
+import { PAGE_BYTES, rowBytes, type Row } from "./values";
 
 export interface Column {
   name: string;
@@ -31,24 +29,8 @@ export interface RowId {
   slot: number;
 }
 
-export const PAGE_BYTES = 4096;
-
-// Simplified sizes. Real databases also store page headers and pack values
-// differently, but the effect is the same: wider rows mean fewer per page.
-const ROW_OVERHEAD = 8;
-const INTEGER_BYTES = 8;
-
 export function createTable(name: string, columns: readonly Column[]): Table {
   return { name, columns, pages: [], rowCount: 0, indexes: [] };
-}
-
-export function rowBytes(row: Row): number {
-  let bytes = ROW_OVERHEAD;
-  for (const value of row) {
-    if (typeof value === "number") bytes += INTEGER_BYTES;
-    else if (typeof value === "string") bytes += utf8Bytes(value);
-  }
-  return bytes;
 }
 
 /** Adds a row to the last page, or to a new page when it does not fit. */
@@ -75,14 +57,6 @@ export function insertRow(table: Table, row: Row): RowId {
   return { page: page.id, slot: page.rows.length - 1 };
 }
 
-/** Sort order for values. NULL comes before everything else, as in SQLite. */
-export function compareValues(a: Value, b: Value): number {
-  if (a === b) return 0;
-  if (a === null) return -1;
-  if (b === null) return 1;
-  return a < b ? -1 : 1;
-}
-
 function checkRow(table: Table, row: Row): void {
   if (row.length !== table.columns.length) {
     throw new Error(
@@ -100,13 +74,4 @@ function checkRow(table: Table, row: Row): void {
       throw new Error(`${table.name}.${column.name} must be ${column.type}`);
     }
   });
-}
-
-function utf8Bytes(text: string): number {
-  let bytes = 0;
-  for (const character of text) {
-    const code = character.codePointAt(0)!;
-    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-  }
-  return bytes;
 }

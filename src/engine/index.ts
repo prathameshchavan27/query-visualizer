@@ -22,5 +22,5 @@ export { parseQuery } from "./parser";
 export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";
 export { createSampleTables } from "./sampleData";
-export { PAGE_BYTES } from "./storage";
-export type { Column, Page, Row, RowId, Table, Value } from "./storage";
+export type { Column, Page, RowId, Table } from "./storage";
+export { PAGE_BYTES, type Row, type Value } from "./values";

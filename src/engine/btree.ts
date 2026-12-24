@@ -3,7 +3,8 @@
 // search reads one page per level instead of the whole table.
 
 import type { Step } from "./executor";
-import { compareValues, PAGE_BYTES, rowBytes, type RowId, type Table, type Value } from "./storage";
+import type { RowId, Table } from "./storage";
+import { compareValues, PAGE_BYTES, rowBytes, type Value } from "./values";
 
 /** Bottom level: the keys in order, each with the row it belongs to. */
 export interface LeafPage {
