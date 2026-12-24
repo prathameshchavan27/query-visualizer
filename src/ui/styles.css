@@ -102,7 +102,7 @@ section > p { margin: 0; }
 .player select { padding: 5px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); }
 .scrubber { width: 100%; margin: 0; accent-color: var(--accent); }
 
-.counters { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; }
+.counters { display: grid; grid-template-columns: repeat(4, auto); gap: 12px; margin: 0; }
 .counters dt { font-size: 0.85rem; color: var(--muted); }
 .counters dd { margin: 0; font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .counters small { font-size: 0.85rem; font-weight: 400; color: var(--muted); }
@@ -120,5 +120,6 @@ th { position: sticky; top: 0; background: var(--panel); }
 
 @media (max-width: 720px) {
   .stages, .workspace { grid-template-columns: 1fr; }
+  .counters { grid-template-columns: 1fr 1fr; }
   .stages li + li { border-left: 0; border-top: 1px solid var(--line); }
 }

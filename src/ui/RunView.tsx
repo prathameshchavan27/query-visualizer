@@ -11,6 +11,7 @@ const SPEEDS = {
   normal: { label: "Normal", pagesPerSecond: 20 },
   fast: { label: "Fast", pagesPerSecond: 100 },
 };
+const MIN_SECONDS = 1.5;
 type Speed = keyof typeof SPEEDS;
 
 interface Props {
@@ -28,10 +29,14 @@ export function RunView({ table, result, onClose }: Props) {
   const now = useMemo(() => playbackAt(steps, position), [steps, position]);
   const finished = position === steps.length;
 
-  // The scan ends on a page that may hold no match, so finish on one that does.
+  const sorts = useMemo(() => steps.some((step) => step.kind === "sort"), [steps]);
+  const stoppedEarly = result.rowsChecked < table.rowCount;
+
+  // The scan may end on a page with no match, so finish on a result row.
+  // While sorted rows are returned, no page is being read, so show none.
   const shown = finished
-    ? now.lastMatch
-    : now.page !== null && {
+    ? now.lastReturned
+    : now.page !== null && !now.sorted && {
         page: now.page,
         slot: Math.max(0, now.checked.length - 1),
         checked: now.checked,
@@ -44,7 +49,7 @@ export function RunView({ table, result, onClose }: Props) {
   }, []);
 
   const pageClass = (page: number) => {
-    if (page === now.page && !finished) return "current";
+    if (page === now.page && !finished && !now.sorted) return "current";
     if (now.pagesWithMatches.has(page)) return "matched";
     return now.pagesRead.has(page) ? "read" : undefined;
   };
@@ -53,7 +58,7 @@ export function RunView({ table, result, onClose }: Props) {
     <>
       <section ref={top}>
         <div className="storage-head">
-          <h2>Full scan of {table.name}</h2>
+          <h2>Full scan of {table.name}{sorts && ", then sort"}</h2>
           <button className="tab" onClick={onClose}>Browse tables</button>
         </div>
 
@@ -101,7 +106,8 @@ export function RunView({ table, result, onClose }: Props) {
         <dl className="counters">
           <Counter name="Pages read" value={now.pagesRead.size} of={table.pages.length} />
           <Counter name="Rows checked" value={now.rowsChecked} of={table.rowCount} />
-          <Counter name="Rows found" value={now.rowsFound} />
+          <Counter name="Rows matched" value={now.rowsFound} />
+          <Counter name="Rows returned" value={now.rowsReturned} />
         </dl>
 
         <PageMap count={table.pages.length} classOf={pageClass} />
@@ -114,7 +120,7 @@ export function RunView({ table, result, onClose }: Props) {
 
         {/* Announced only when paused, or it would talk over itself. */}
         <p className="note" aria-live={playing ? "off" : "polite"}>
-          {finished ? describeEnd(now) : describe(now.current)}
+          {finished ? describeEnd(now, stoppedEarly) : describe(now.current, now.rowsReturned)}
         </p>
         {shown && (
           <RowsTable
@@ -127,7 +133,18 @@ export function RunView({ table, result, onClose }: Props) {
         )}
       </section>
 
-      <ResultView columns={result.columns} rows={result.rows} found={now.rowsFound} finished={finished} />
+      <ResultView
+        columns={result.columns}
+        rows={result.rows}
+        returned={now.rowsReturned}
+        emptyNote={
+          finished
+            ? "No rows returned."
+            : sorts && now.rowsFound > 0
+              ? "Matches are waiting to be sorted."
+              : "No rows yet."
+        }
+      />
     </>
   );
 }
@@ -148,19 +165,32 @@ function stepsPerSecond(speed: Speed, result: QueryResult): number {
   const chosen = SPEEDS[speed];
   if ("rowsPerSecond" in chosen) return chosen.rowsPerSecond;
   const stepsPerPage = result.steps.length / Math.max(1, result.pagesRead);
-  return chosen.pagesPerSecond * stepsPerPage;
+  // A run that stops early may have only a few steps, so stretch it out.
+  return Math.min(chosen.pagesPerSecond * stepsPerPage, result.steps.length / MIN_SECONDS);
 }
 
-function describeEnd({ lastMatch, rowsFound }: Playback): string {
-  const end = "Finished: every page has been read.";
-  if (!lastMatch) return `${end} No row matched.`;
-  const which = rowsFound === 1 ? "The match" : "The last match";
-  return `${end} ${which} is row ${lastMatch.slot + 1} on page ${lastMatch.page}.`;
+function describeEnd({ lastReturned, rowsReturned }: Playback, stoppedEarly: boolean): string {
+  const end = stoppedEarly
+    ? "Finished early: LIMIT was reached, so the other rows were never checked."
+    : "Finished: every page has been read.";
+  if (!lastReturned) return `${end} No rows were returned.`;
+  const which = rowsReturned === 1 ? "The result" : "The last result";
+  return `${end} ${which} is row ${lastReturned.slot + 1} on page ${lastReturned.page}.`;
 }
 
-function describe(step: Step | null): string {
+function describe(step: Step | null, rowsReturned: number): string {
   if (!step) return "Ready to start.";
-  if (step.kind === "readPage") return `Loaded page ${step.page} into memory.`;
-  const outcome = step.matched ? "it matches, so keep it" : "no match, so skip it";
-  return `Checked row ${step.slot + 1} on page ${step.page}: ${outcome}.`;
+  const count = (n: number) => n.toLocaleString("en");
+  switch (step.kind) {
+    case "readPage":
+      return `Loaded page ${step.page} into memory.`;
+    case "checkRow": {
+      const outcome = step.matched ? "it matches, so keep it" : "no match, so skip it";
+      return `Checked row ${step.slot + 1} on page ${step.page}: ${outcome}.`;
+    }
+    case "sort":
+      return `Sorted ${count(step.rowCount)} matching rows, using ${count(step.comparisons)} comparisons. Only now can the first row be returned.`;
+    case "returnRow":
+      return `Returned result row ${count(rowsReturned)}.`;
+  }
 }
