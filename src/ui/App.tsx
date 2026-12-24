@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { createSampleTables, stages } from "../engine";
+import { QueryStructure } from "./QueryStructure";
 import { StorageView } from "./StorageView";
 
 const EXAMPLE = "SELECT name, city\nFROM users\nWHERE city = 'Pune';";
@@ -34,9 +35,11 @@ export function App() {
             value={sql}
             onChange={(event) => setSql(event.target.value)}
             spellCheck={false}
-            rows={8}
+            rows={6}
           />
           <button disabled>Run query</button>
+          <h2>Query structure</h2>
+          <QueryStructure sql={sql} />
         </section>
         <StorageView tables={tables} />
       </div>

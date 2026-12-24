@@ -5,6 +5,7 @@
   --text: light-dark(#1b2420, #e6ece8);
   --muted: light-dark(#5a6861, #9caaa3);
   --line: light-dark(#d5dcd8, #35403b);
+  --error: light-dark(#a3271f, #ff9c91);
   --accent: light-dark(#0b6b4f, #5fcfa6);
   font-family: system-ui, sans-serif;
   color: var(--text);
@@ -56,6 +57,19 @@ button {
   border: 0;
 }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.tree, .query-error { margin: 0; padding: 14px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); }
+.tree, .tree ul { list-style: none; }
+.tree ul { margin: 0 0 0 5px; padding: 0 0 0 16px; border-left: 1px solid var(--line); }
+.tree li { padding: 2px 0; white-space: nowrap; }
+.tree code, .query-error pre { font: 0.9rem/1.5 ui-monospace, Menlo, monospace; }
+.tree .keyword { font-weight: 700; color: var(--accent); }
+.tree small { margin-left: 8px; color: var(--muted); }
+
+.query-error { display: grid; gap: 4px; font-size: 0.9rem; }
+.query-error strong { color: var(--error); }
+.query-error span { color: var(--muted); }
+.query-error pre { margin: 4px 0 0; }
 
 .storage-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
 .tab { padding: 6px 12px; color: var(--text); background: none; border: 1px solid var(--line); }
