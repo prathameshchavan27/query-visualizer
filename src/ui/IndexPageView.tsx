@@ -36,7 +36,7 @@ function toTable(index: Index, page: IndexPage): { columns: Column[]; rows: Row[
   if (page.kind === "leaf") {
     return {
       columns: [
-        { name, type: "integer" },
+        { name, type: typeof page.keys[0] === "string" ? "text" : "integer" },
         { name: "table page", type: "integer" },
         { name: "row", type: "integer" },
       ],

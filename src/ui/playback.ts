@@ -99,3 +99,22 @@ export function nextPagePosition(steps: readonly Step[], position: number): numb
   );
   return index === -1 ? steps.length : index + 1;
 }
+
+/** How to colour a table page's square. */
+export function tablePageClass(now: Playback, finished: boolean) {
+  const reading = !finished && !now.sorted && now.current?.kind !== "readIndexPage";
+  return (page: number) => {
+    if (reading && page === now.page) return "current";
+    if (now.pagesWithMatches.has(page)) return "matched";
+    return now.pagesRead.has(page) ? "read" : undefined;
+  };
+}
+
+/** How to colour an index page's square. */
+export function indexPageClass(now: Playback, finished: boolean) {
+  const reading = !finished && now.current?.kind === "readIndexPage";
+  return (page: number) => {
+    if (reading && page === now.indexPage?.page) return "current";
+    return now.indexPagesRead.has(page) ? "matched" : undefined;
+  };
+}

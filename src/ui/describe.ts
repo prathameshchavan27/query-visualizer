@@ -11,7 +11,7 @@ export function describe(now: Playback, result: QueryResult): string {
   if (!step) return "Ready to start.";
   switch (step.kind) {
     case "readIndexPage":
-      return describeIndexPage(step, result);
+      return describeIndexPage(step, result, now.rowsChecked > 0);
     case "readPage":
       return `Loaded table page ${step.page} into memory.`;
     case "checkRow": {
@@ -28,6 +28,7 @@ export function describe(now: Playback, result: QueryResult): string {
 function describeIndexPage(
   { page: id, entry }: Extract<Step, { kind: "readIndexPage" }>,
   { lookup }: QueryResult,
+  foundSome: boolean,
 ): string {
   const { index, key } = lookup!;
   const page = index.pages[id]!;
@@ -39,7 +40,15 @@ function describeIndexPage(
       ? `Read ${where}: ${key} is no larger than ${page.keys[entry!]}, ${next}.`
       : `Read ${where}: ${key} is larger than every key here, ${next}.`;
   }
+  if (foundSome) {
+    return entry === null
+      ? `Read ${where}: no more entries for ${key}.`
+      : `Read ${where}: more entries for ${key}.`;
+  }
   if (entry === null) return `Read ${where}: ${key} is not here, so it is not in the table.`;
+  if (!index.unique) {
+    return `Read ${where}: the entries for ${key} start here. Each one points to a row.`;
+  }
   const row = page.rowIds[entry]!;
   return `Read ${where}: ${key} is row ${row.slot + 1} on table page ${row.page}.`;
 }
@@ -55,7 +64,9 @@ export function describeEnd(now: Playback, result: QueryResult, table: Table): s
 function describeWork(result: QueryResult, table: Table): string {
   if (result.lookup) {
     const read = `${count(result.indexPagesRead, "index page")} and ${count(result.pagesRead, "table page")}`;
-    return `Finished: read ${read}, instead of all ${count(table.pages.length, "table page")}.`;
+    return result.indexPagesRead + result.pagesRead < table.pages.length
+      ? `Finished: read ${read}, instead of all ${count(table.pages.length, "table page")}.`
+      : `Finished: read ${read}. A full scan reads ${count(table.pages.length, "page")} at most, so the index did not help.`;
   }
   return result.rowsChecked < table.rowCount
     ? "Finished early: LIMIT was reached, so the other rows were never checked."
