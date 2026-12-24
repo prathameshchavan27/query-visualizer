@@ -1,7 +1,10 @@
 import { useState } from "react";
-import { stages } from "../engine";
+import { createSampleTables, stages } from "../engine";
+import { StorageView } from "./StorageView";
 
 const EXAMPLE = "SELECT name, city\nFROM users\nWHERE city = 'Pune';";
+
+const tables = createSampleTables();
 
 export function App() {
   const [sql, setSql] = useState(EXAMPLE);
@@ -35,10 +38,7 @@ export function App() {
           />
           <button disabled>Run query</button>
         </section>
-        <section>
-          <h2>Execution</h2>
-          <p className="empty">Each page read and row check will play here.</p>
-        </section>
+        <StorageView tables={tables} />
       </div>
     </main>
   );

@@ -13,3 +13,7 @@ export const stages: readonly Stage[] = [
   { name: "Engine", job: "Runs it and records every step", ready: false },
   { name: "Animation", job: "Plays the steps back", ready: false },
 ];
+
+export { createSampleTables } from "./sampleData";
+export { PAGE_BYTES } from "./storage";
+export type { Column, Page, Row, RowId, Table, Value } from "./storage";
