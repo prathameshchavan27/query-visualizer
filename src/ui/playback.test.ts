@@ -40,6 +40,16 @@ test("a new page clears the checked rows but keeps the totals", () => {
   expect([...playback.pagesRead]).toEqual([0, 1]);
 });
 
+test("the last match is remembered with its whole page", () => {
+  const run = [readPage(0), checkRow(0, 0, true), checkRow(0, 1, false), ...steps.slice(3)];
+  expect(playbackAt(run, 1).lastMatch).toBeNull();
+  expect(playbackAt(run, run.length).lastMatch).toEqual({
+    page: 0,
+    slot: 0,
+    checked: [true, false],
+  });
+});
+
 test("next page stops right after the page is read", () => {
   expect(nextPagePosition(steps, 0)).toBe(1);
   expect(nextPagePosition(steps, 1)).toBe(4);

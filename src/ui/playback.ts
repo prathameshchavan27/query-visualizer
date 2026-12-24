@@ -4,6 +4,13 @@
 
 import type { Step } from "../engine";
 
+/** A row in its page, with the outcome of each row checked on that page. */
+export interface ScannedRow {
+  page: number;
+  slot: number;
+  checked: readonly boolean[];
+}
+
 export interface Playback {
   /** The step that just happened, or null before the first one. */
   current: Step | null;
@@ -15,6 +22,7 @@ export interface Playback {
   pagesWithMatches: ReadonlySet<number>;
   rowsChecked: number;
   rowsFound: number;
+  lastMatch: ScannedRow | null;
 }
 
 /** `position` is how many steps have been played. */
@@ -25,6 +33,7 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
   let checked: boolean[] = [];
   let rowsChecked = 0;
   let rowsFound = 0;
+  let lastMatch: ScannedRow | null = null;
 
   for (let i = 0; i < position; i++) {
     const step = steps[i]!;
@@ -38,6 +47,8 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
       if (step.matched) {
         rowsFound += 1;
         pagesWithMatches.add(step.page);
+        // Shares the page's array, so it also gets the checks that follow.
+        lastMatch = { page: step.page, slot: step.slot, checked };
       }
     }
   }
@@ -50,6 +61,7 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
     pagesWithMatches,
     rowsChecked,
     rowsFound,
+    lastMatch,
   };
 }
 

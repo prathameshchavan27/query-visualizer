@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { QueryResult, Step, Table } from "../engine";
 import { PageMap } from "./PageMap";
-import { nextPagePosition, playbackAt } from "./playback";
+import { nextPagePosition, playbackAt, type Playback } from "./playback";
 import { ResultView } from "./ResultView";
 import { RowsTable } from "./RowsTable";
 import { usePlayer } from "./usePlayer";
@@ -27,6 +27,15 @@ export function RunView({ table, result, onClose }: Props) {
   const { position, playing } = player;
   const now = useMemo(() => playbackAt(steps, position), [steps, position]);
   const finished = position === steps.length;
+
+  // The scan ends on a page that may hold no match, so finish on one that does.
+  const shown = finished
+    ? now.lastMatch
+    : now.page !== null && {
+        page: now.page,
+        slot: Math.max(0, now.checked.length - 1),
+        checked: now.checked,
+      };
 
   // On a phone this view sits below the query, out of sight.
   const top = useRef<HTMLElement>(null);
@@ -105,14 +114,15 @@ export function RunView({ table, result, onClose }: Props) {
 
         {/* Announced only when paused, or it would talk over itself. */}
         <p className="note" aria-live={playing ? "off" : "polite"}>
-          {describe(now.current, finished)}
+          {finished ? describeEnd(now) : describe(now.current)}
         </p>
-        {now.page !== null && !finished && (
+        {shown && (
           <RowsTable
-            label={`Rows on page ${now.page}`}
+            label={`Rows on page ${shown.page}`}
             columns={table.columns}
-            rows={table.pages[now.page]!.rows}
-            checked={now.checked}
+            rows={table.pages[shown.page]!.rows}
+            checked={shown.checked}
+            highlighted={shown.slot}
           />
         )}
       </section>
@@ -141,8 +151,14 @@ function stepsPerSecond(speed: Speed, result: QueryResult): number {
   return chosen.pagesPerSecond * stepsPerPage;
 }
 
-function describe(step: Step | null, finished: boolean): string {
-  if (finished) return "Finished: every page has been read.";
+function describeEnd({ lastMatch, rowsFound }: Playback): string {
+  const end = "Finished: every page has been read.";
+  if (!lastMatch) return `${end} No row matched.`;
+  const which = rowsFound === 1 ? "The match" : "The last match";
+  return `${end} ${which} is row ${lastMatch.slot + 1} on page ${lastMatch.page}.`;
+}
+
+function describe(step: Step | null): string {
   if (!step) return "Ready to start.";
   if (step.kind === "readPage") return `Loaded page ${step.page} into memory.`;
   const outcome = step.matched ? "it matches, so keep it" : "no match, so skip it";

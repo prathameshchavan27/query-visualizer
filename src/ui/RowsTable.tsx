@@ -7,18 +7,19 @@ interface Props {
   rows: readonly Row[];
   /** During a scan: the outcome of each row checked so far. */
   checked?: readonly boolean[];
+  /** The row to outline and keep in view. */
+  highlighted?: number;
 }
 
-export const RowsTable = memo(function RowsTable({ label, columns, rows, checked }: Props) {
+export const RowsTable = memo(function RowsTable({ label, columns, rows, checked, highlighted }: Props) {
   const box = useRef<HTMLDivElement>(null);
-  const current = checked ? checked.length - 1 : null;
 
-  // Keep the current row in view by scrolling this box, never the whole page.
+  // Keep the highlighted row in view by scrolling this box, never the whole page.
   useEffect(() => {
-    if (current === null || !box.current) return;
-    const row = box.current.querySelectorAll<HTMLElement>("tbody tr")[Math.max(0, current)];
+    if (highlighted === undefined || !box.current) return;
+    const row = box.current.querySelectorAll<HTMLElement>("tbody tr")[highlighted];
     if (row) box.current.scrollTop = row.offsetTop - box.current.clientHeight / 2;
-  }, [current, rows]);
+  }, [highlighted, rows]);
 
   return (
     <div ref={box} className="rows" tabIndex={0} role="region" aria-label={label}>
@@ -33,7 +34,7 @@ export const RowsTable = memo(function RowsTable({ label, columns, rows, checked
         </thead>
         <tbody>
           {rows.map((row, i) => (
-            <tr key={i} className={rowClass(checked?.[i], i === current)}>
+            <tr key={i} className={rowClass(checked?.[i], i === highlighted)}>
               {checked && <td>{outcome(checked[i])}</td>}
               {columns.map((column, j) => (
                 <td key={j} className={column.type}>{row[j] ?? "NULL"}</td>
