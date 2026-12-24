@@ -44,7 +44,9 @@ export function createSampleTables(): Table[] {
   }
 
   createIndex(users, "id", true);
+  createIndex(users, "city", false);
   createIndex(orders, "id", true);
+  createIndex(orders, "user_id", false);
   return [users, orders];
 }
 

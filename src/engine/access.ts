@@ -11,21 +11,27 @@ export interface IndexLookup {
 
 /**
  * Looks for `column = value` on an indexed column. It must apply to every
- * result row, so it may sit under AND, but not under OR or NOT.
+ * result row, so it may sit under AND, but not under OR or NOT. A unique index
+ * is preferred, because it leads to one row at most.
  */
 export function findIndexLookup(query: BoundQuery): IndexLookup | null {
-  return query.where && search(query.where);
+  const lookups = query.where ? findLookups(query.where, query.table.indexes) : [];
+  return lookups.find(({ index }) => index.unique) ?? lookups[0] ?? null;
+}
 
-  function search(condition: BoundCondition): IndexLookup | null {
-    if (condition.kind === "and") return search(condition.left) ?? search(condition.right);
-    if (condition.kind !== "compare" || condition.operator !== "=") return null;
-
-    const { left, right } = condition;
-    const [column, literal] = left.kind === "column" ? [left, right] : [right, left];
-    if (column.kind !== "column" || literal.kind !== "literal") return null;
-    if (literal.value === null) return null;
-
-    const index = query.table.indexes.find((i) => i.column === column.index);
-    return index ? { index, key: literal.value } : null;
+function findLookups(condition: BoundCondition, indexes: readonly Index[]): IndexLookup[] {
+  if (condition.kind === "and") {
+    return [...findLookups(condition.left, indexes), ...findLookups(condition.right, indexes)];
   }
+  if (condition.kind !== "compare" || condition.operator !== "=") return [];
+
+  const { left, right } = condition;
+  const [column, literal] = left.kind === "column" ? [left, right] : [right, left];
+  if (column.kind !== "column" || literal.kind !== "literal") return [];
+  const key = literal.value;
+  if (key === null) return [];
+
+  return indexes
+    .filter((index) => index.column === column.index)
+    .map((index) => ({ index, key }));
 }

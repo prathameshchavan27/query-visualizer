@@ -106,9 +106,22 @@ test.each([
   expect(withIndex.pagesRead).toBeLessThanOrEqual(1);
 });
 
+// [query, index pages, table pages, table pages in a full scan]
+test.each([
+  ["SELECT * FROM orders WHERE user_id = 42", 2, 9, 501],
+  ["SELECT * FROM users WHERE city = 'Goa'", 5, 161, 162],
+  ["SELECT * FROM users WHERE city = 'Mumbai'", 15, 162, 162],
+])("index against full scan: %s", (sql, indexPages, tablePages, scanPages) => {
+  const { withIndex, fullScan } = run(sql);
+  expect(withIndex.rows).toEqual(fullScan.rows);
+  expect([withIndex.indexPagesRead, withIndex.pagesRead, fullScan.pagesRead]).toEqual([
+    indexPages, tablePages, scanPages,
+  ]);
+});
+
 test.each([
   "SELECT * FROM users",
-  "SELECT * FROM users WHERE city = 'Pune'",
+  "SELECT * FROM users WHERE age = 30",
   "SELECT * FROM users WHERE id > 5",
   "SELECT * FROM users WHERE id = age",
   "SELECT * FROM users WHERE id = NULL",
