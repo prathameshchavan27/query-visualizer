@@ -122,6 +122,13 @@ section > p { margin: 0; }
 .bar { height: 10px; background: var(--line); }
 .bar span { display: block; height: 100%; background: var(--accent); }
 .verdict, .join-note { min-height: 3em; }
+h3 { margin: 0; font-size: 0.95rem; }
+.facts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; margin: 0; }
+.facts dt { font-size: 0.85rem; color: var(--muted); }
+.facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.shares { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+.shares li { display: grid; grid-template-columns: 7.5em 1fr 9.5em; gap: 10px; align-items: center; }
+td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; }
 .examples .tab, .run .tab { margin: 0; }
 

@@ -1,22 +1,27 @@
 import { useState } from "react";
-import { PAGE_BYTES, type Index, type Table } from "../engine";
+import { PAGE_BYTES, type Index, type Table, type TableStatistics } from "../engine";
 import { IndexBrowser } from "./IndexBrowser";
 import { IndexBuilder } from "./IndexBuilder";
 import { PageMap } from "./PageMap";
 import { RowsTable } from "./RowsTable";
+import { StatisticsView } from "./StatisticsView";
 import { TreeLab } from "./TreeLab";
 
 interface Props {
   tables: readonly Table[];
+  statisticsOf: (table: Table) => TableStatistics;
   /** Whether the user added this index, and so may remove it. */
   isRemovable: (index: Index) => boolean;
   /** Called after an index is added or removed. */
   onIndexesChanged: () => void;
 }
 
-const BUILDER = "add"; // Not a possible index name, since those start with a table.
+// Views other than the rows. They cannot clash with an index name, since those
+// contain the table's name.
+const BUILDER = "add";
+const STATISTICS = "statistics";
 
-export function StorageView({ tables, isRemovable, onIndexesChanged }: Props) {
+export function StorageView({ tables, statisticsOf, isRemovable, onIndexesChanged }: Props) {
   const [tableName, setTableName] = useState(tables[0]!.name);
   const [indexName, setIndexName] = useState<string | null>(null);
   const [showLab, setShowLab] = useState(false);
@@ -57,6 +62,13 @@ export function StorageView({ tables, isRemovable, onIndexesChanged }: Props) {
             <button className="tab" aria-pressed={indexName === null} onClick={() => setIndexName(null)}>
               Rows
             </button>
+            <button
+              className="tab"
+              aria-pressed={indexName === STATISTICS}
+              onClick={() => setIndexName(STATISTICS)}
+            >
+              Statistics
+            </button>
             {table.indexes.map(({ name, columnNames }) => (
               <button
                 key={name}
@@ -90,6 +102,8 @@ export function StorageView({ tables, isRemovable, onIndexesChanged }: Props) {
           )}
           {index ? (
             <IndexBrowser key={index.name} index={index} />
+          ) : indexName === STATISTICS ? (
+            <StatisticsView key={table.name} statistics={statisticsOf(table)} />
           ) : indexName === BUILDER ? (
             <IndexBuilder
               key={table.name}
@@ -117,7 +131,7 @@ function TableBrowser({ table }: { table: Table }) {
       <p className="note">
         {table.rowCount.toLocaleString("en")} rows in{" "}
         {table.pages.length.toLocaleString("en")}{" "}
-                {table.pages.length === 1 ? "page" : "pages"}. Each square is one{" "}
+        {table.pages.length === 1 ? "page" : "pages"}. Each square is one{" "}
         {PAGE_BYTES / 1024} KB page.
       </p>
 
