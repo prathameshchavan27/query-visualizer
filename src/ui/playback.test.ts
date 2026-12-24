@@ -40,14 +40,24 @@ test("a new page clears the checked rows but keeps the totals", () => {
   expect([...playback.pagesRead]).toEqual([0, 1]);
 });
 
-test("the last match is remembered with its whole page", () => {
-  const run = [readPage(0), checkRow(0, 0, true), checkRow(0, 1, false), ...steps.slice(3)];
-  expect(playbackAt(run, 1).lastMatch).toBeNull();
-  expect(playbackAt(run, run.length).lastMatch).toEqual({
-    page: 0,
-    slot: 0,
-    checked: [true, false],
+test("after a sort, the last returned row is shown with its whole page", () => {
+  const run: Step[] = [
+    readPage(0),
+    checkRow(0, 0, true),
+    checkRow(0, 1, false),
+    readPage(1),
+    checkRow(1, 0, true),
+    { kind: "sort", rowCount: 2, comparisons: 1 },
+    { kind: "returnRow", page: 0, slot: 0 },
+  ];
+  expect(playbackAt(run, 5)).toMatchObject({ rowsFound: 2, sorted: false, lastReturned: null });
+  expect(playbackAt(run, 7)).toMatchObject({
+    rowsFound: 2,
+    rowsReturned: 1,
+    sorted: true,
+    lastReturned: { page: 0, slot: 0, checked: [true, false] },
   });
+  expect(nextPagePosition(run, 4)).toBe(6);
 });
 
 test("next page stops right after the page is read", () => {
@@ -62,5 +72,5 @@ test("the final totals agree with the engine", () => {
   const end = playbackAt(result.steps, result.steps.length);
   expect(end.pagesRead.size).toBe(result.pagesRead);
   expect(end.rowsChecked).toBe(result.rowsChecked);
-  expect(end.rowsFound).toBe(result.rows.length);
+  expect(end.rowsReturned).toBe(result.rows.length);
 });

@@ -66,13 +66,63 @@ test.each([
   expect(idsWhere(condition)).toEqual(ids);
 });
 
-test("each page read is followed by its row checks", () => {
-  expect(run("SELECT id FROM people WHERE age > 40").steps).toEqual([
+test("a match is returned as soon as it is found", () => {
+  expect(run("SELECT id FROM people WHERE age < 40").steps).toEqual([
     { kind: "readPage", table: "people", page: 0 },
-    { kind: "checkRow", page: 0, slot: 0, matched: false },
+    { kind: "checkRow", page: 0, slot: 0, matched: true },
+    { kind: "returnRow", page: 0, slot: 0 },
     { kind: "checkRow", page: 0, slot: 1, matched: false },
-    { kind: "checkRow", page: 0, slot: 2, matched: true },
+    { kind: "checkRow", page: 0, slot: 2, matched: false },
   ]);
+});
+
+const ids = (sql: string) => run(sql).rows.map((row) => row[0]);
+
+test.each([
+  ["ORDER BY age", [2, 1, 3]],
+  ["ORDER BY age DESC", [3, 1, 2]],
+  ["ORDER BY name DESC LIMIT 2", [3, 2]],
+  ["WHERE age > 0 ORDER BY age DESC", [3, 1]],
+  ["LIMIT 2", [1, 2]],
+  ["LIMIT 99", [1, 2, 3]],
+])("SELECT id FROM people %s", (rest, expected) => {
+  expect(ids(`SELECT id FROM people ${rest}`)).toEqual(expected);
+});
+
+test("later sort keys break ties, and full ties keep table order", () => {
+  const pairs = createTable("pairs", [
+    { name: "id", type: "integer" },
+    { name: "a", type: "integer" },
+    { name: "b", type: "text" },
+  ]);
+  [[1, 5, "x"], [2, 4, "y"], [3, 5, "z"], [4, 5, "x"]].forEach((row) => insertRow(pairs, row));
+  const { rows } = run("SELECT id FROM pairs ORDER BY a DESC, b", [pairs]);
+  expect(rows.map((row) => row[0])).toEqual([1, 4, 3, 2]);
+});
+
+test("ORDER BY can use an alias, which wins over a column name", () => {
+  expect(run("SELECT age AS years FROM people ORDER BY years DESC").rows).toEqual([[45], [30], [null]]);
+  expect(run("SELECT id AS name, age FROM people ORDER BY name DESC").rows[0]).toEqual([3, 45]);
+});
+
+test("sorting finishes before the first row is returned", () => {
+  const { steps } = run("SELECT id FROM people ORDER BY id DESC LIMIT 1");
+  expect(steps.map((step) => step.kind)).toEqual([
+    "readPage", "checkRow", "checkRow", "checkRow", "sort", "returnRow",
+  ]);
+  expect(steps[4]).toMatchObject({ rowCount: 3 });
+  expect(steps[5]).toEqual({ kind: "returnRow", page: 0, slot: 2 });
+});
+
+test("LIMIT alone stops the scan early, but not when sorting", () => {
+  const tables = createSampleTables();
+  const scan = (sql: string) => {
+    const { pagesRead, rowsChecked } = run(sql, tables);
+    return { pagesRead, rowsChecked };
+  };
+  expect(scan("SELECT id FROM users LIMIT 0")).toEqual({ pagesRead: 0, rowsChecked: 0 });
+  expect(scan("SELECT id FROM users WHERE id = 3 LIMIT 1")).toEqual({ pagesRead: 1, rowsChecked: 3 });
+  expect(scan("SELECT id FROM users ORDER BY id LIMIT 1").rowsChecked).toBe(10_000);
 });
 
 test("a full scan reads the whole table, even to find one row", () => {
@@ -97,8 +147,8 @@ test.each([
   ["SELECT q.* FROM people", "Use people instead of q here", "q.* FROM people"],
   ["SELECT id FROM people WHERE age = 'x'", "Cannot compare a number with a text value", "age = 'x'"],
   ["SELECT id FROM people WHERE 1 = 'x'", "Cannot compare a number with a text value", null],
-  ["SELECT id FROM people LIMIT 1", "LIMIT cannot run yet", null],
-  ["SELECT id FROM people ORDER BY id", "ORDER BY cannot run yet", "id"],
+  ["SELECT id FROM people ORDER BY x", "people has no column called x. Try: id, name, age", "x"],
+  ["SELECT id FROM people JOIN people q ON 1 = 1", "JOIN cannot run yet", "people q ON 1 = 1"],
 ])("error: %s", (sql, message, at) => {
   expect(errorFor(sql)).toEqual([message, at]);
 });

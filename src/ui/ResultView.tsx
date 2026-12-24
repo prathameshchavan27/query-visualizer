@@ -9,26 +9,26 @@ interface Props {
   columns: readonly Column[];
   rows: readonly Row[];
   /** How many of the rows the animation has reached. */
-  found: number;
-  finished: boolean;
+  returned: number;
+  emptyNote: string;
 }
 
-export function ResultView({ columns, rows, found, finished }: Props) {
+export function ResultView({ columns, rows, returned, emptyNote }: Props) {
   // Keeping the same array lets RowsTable skip redrawing on every frame.
-  const shownCount = Math.min(found, MAX_SHOWN);
+  const shownCount = Math.min(returned, MAX_SHOWN);
   const shown = useMemo(() => rows.slice(0, shownCount), [rows, shownCount]);
 
   return (
     <section>
       <h2>Result</h2>
-      {found > 0 ? (
+      {returned > 0 ? (
         <RowsTable label="Result rows" columns={columns} rows={shown} />
       ) : (
-        <p className="note">{finished ? "No rows matched." : "No matches yet."}</p>
+        <p className="note">{emptyNote}</p>
       )}
-      {found > MAX_SHOWN && (
+      {returned > MAX_SHOWN && (
         <p className="note">
-          Showing the first {MAX_SHOWN} of {found.toLocaleString("en")} rows.
+          Showing the first {MAX_SHOWN} of {returned.toLocaleString("en")} rows.
         </p>
       )}
     </section>

@@ -2,7 +2,7 @@
 
 See what a database does to answer a SQL query, step by step.
 
-**Status:** early development. `SELECT ... FROM ... WHERE` runs on one table with a full scan, and you can replay every page read and row check. Joins, sorting, limits and indexes are next.
+**Status:** early development. `SELECT` with `WHERE`, `ORDER BY` and `LIMIT` runs on one table with a full scan, and you can replay every page read and row check. Indexes and joins are next.
 
 ## Run it
 

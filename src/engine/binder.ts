@@ -10,11 +10,18 @@ export interface BoundQuery {
   table: Table;
   columns: OutputColumn[];
   where: BoundCondition | null;
+  orderBy: BoundSortKey[];
+  limit: number | null;
 }
 
 export interface OutputColumn extends Column {
   /** Position of the value in the table's rows. */
   index: number;
+}
+
+export interface BoundSortKey {
+  index: number;
+  direction: "asc" | "desc";
 }
 
 export type BoundOperand =
@@ -39,28 +46,42 @@ export function bindQuery(query: Query, tables: readonly Table[]): BoundQuery {
   rejectUnfinished(query);
 
   const scope: Scope = { table, name: query.from.alias ?? table.name };
+  const columns = query.columns.flatMap((item): OutputColumn[] => {
+    if (item.kind === "all") {
+      checkPrefix(item.table, item.position, scope);
+      return table.columns.map((column, index) => ({ ...column, index }));
+    }
+    const index = findColumn(item.column, scope);
+    const column = table.columns[index]!;
+    return [{ name: item.alias ?? column.name, type: column.type, index }];
+  });
+
   return {
     table,
-    columns: query.columns.flatMap((item): OutputColumn[] => {
-      if (item.kind === "all") {
-        checkPrefix(item.table, item.position, scope);
-        return table.columns.map((column, index) => ({ ...column, index }));
-      }
-      const index = findColumn(item.column, scope);
-      const column = table.columns[index]!;
-      return [{ name: item.alias ?? column.name, type: column.type, index }];
-    }),
+    columns,
     where: query.where && bindCondition(query.where, scope),
+    orderBy: query.orderBy.map(({ column, direction }) => ({
+      index: findSortColumn(column, columns, scope),
+      direction,
+    })),
+    limit: query.limit,
   };
+}
+
+/** ORDER BY can also use a name given with AS, which wins over a column name. */
+function findSortColumn(
+  ref: ColumnRef,
+  columns: readonly OutputColumn[],
+  scope: Scope,
+): number {
+  const output = ref.table === null && columns.find((column) => column.name === ref.name);
+  return output ? output.index : findColumn(ref, scope);
 }
 
 /** Clauses that parse but have no engine support yet. */
 function rejectUnfinished(query: Query): void {
   const [join] = query.joins;
   if (join) throw new QueryError("JOIN cannot run yet", join.table.position);
-  const [key] = query.orderBy;
-  if (key) throw new QueryError("ORDER BY cannot run yet", key.column.position);
-  if (query.limit !== null) throw new QueryError("LIMIT cannot run yet", null);
 }
 
 /** The table a query can see, under the name the query uses for it. */
