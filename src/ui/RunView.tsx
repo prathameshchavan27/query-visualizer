@@ -1,13 +1,14 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { QueryResult, Table } from "../engine";
 import { describe, describeEnd } from "./describe";
 import { IndexPageView } from "./IndexPageView";
 import { IndexTree } from "./IndexTree";
 import { PageMap } from "./PageMap";
-import { nextPagePosition, playbackAt } from "./playback";
+import { indexPageClass, nextPagePosition, playbackAt, tablePageClass } from "./playback";
 import { ResultView } from "./ResultView";
 import { RowsTable } from "./RowsTable";
 import { usePlayer } from "./usePlayer";
+import { useScrollToOnPhone } from "./useScrollToOnPhone";
 
 const SPEEDS = {
   slow: { label: "Row by row", rowsPerSecond: 8, shortRun: 0.5 },
@@ -48,24 +49,9 @@ export function RunView({ table, result, onClose }: Props) {
   const shown = finished
     ? // An index search with no result still shows the row it rejected.
       now.lastReturned ?? (lookup && beingRead)
-    : !now.sorted && beingRead;
+    : !now.sorted && now.current?.kind !== "readIndexPage" && beingRead;
 
-  // On a phone this view sits below the query, out of sight.
-  const top = useRef<HTMLElement>(null);
-  useEffect(() => {
-    if (window.matchMedia("(max-width: 720px)").matches) top.current?.scrollIntoView();
-  }, []);
-
-  const pageClass = (page: number) => {
-    if (page === now.page && !finished && !now.sorted) return "current";
-    if (now.pagesWithMatches.has(page)) return "matched";
-    return now.pagesRead.has(page) ? "read" : undefined;
-  };
-
-  const indexPageClass = (page: number) => {
-    if (page === now.indexPage?.page && now.page === null && !finished) return "current";
-    return now.indexPagesRead.has(page) ? "matched" : undefined;
-  };
+  const top = useScrollToOnPhone();
 
   return (
     <>
@@ -133,9 +119,9 @@ export function RunView({ table, result, onClose }: Props) {
           <Counter name="Rows returned" value={now.rowsReturned} />
         </dl>
 
-        {lookup && <IndexTree index={lookup.index} classOf={indexPageClass} />}
+        {lookup && <IndexTree index={lookup.index} classOf={indexPageClass(now, finished)} />}
         {lookup && <small className="note">Table</small>}
-        <PageMap pages={table.pages.map((page) => page.id)} classOf={pageClass} />
+        <PageMap pages={table.pages.map((page) => page.id)} classOf={tablePageClass(now, finished)} />
         <ul className="legend" aria-hidden="true">
           <li><span className="current" />Reading now</li>
           <li><span className="matched" />{lookup ? "Followed" : "Has a match"}</li>
@@ -197,6 +183,6 @@ function stepsPerSecond(speed: Speed, result: QueryResult): number {
   const chosen = SPEEDS[speed];
   if (result.steps.length <= SHORT_RUN_STEPS) return chosen.shortRun;
   if ("rowsPerSecond" in chosen) return chosen.rowsPerSecond;
-  const stepsPerPage = result.steps.length / Math.max(1, result.pagesRead);
+  const stepsPerPage = result.steps.length / Math.max(1, result.indexPagesRead + result.pagesRead);
   return Math.min(chosen.pagesPerSecond * stepsPerPage, result.steps.length / MIN_SECONDS);
 }

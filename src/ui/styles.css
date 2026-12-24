@@ -114,6 +114,17 @@ section > p { margin: 0; }
 .player input { width: 5em; padding: 5px 8px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); }
 .form-error { color: var(--error); font-size: 0.9rem; }
 
+.lanes { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; }
+.lane { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.lane h3, .lane p { margin: 0; }
+.lane h3 { font-size: 0.95rem; }
+.lane strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.bar { height: 10px; background: var(--line); }
+.bar span { display: block; height: 100%; background: var(--accent); }
+.verdict { min-height: 3em; }
+.examples { display: flex; flex-wrap: wrap; gap: 6px; }
+.examples .tab, .run .tab { margin: 0; }
+
 .run { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .run label { font-size: 0.9rem; font-weight: 400; }
 .run input { accent-color: var(--accent); }
@@ -150,5 +161,6 @@ th { position: sticky; top: 0; background: var(--panel); }
 @media (max-width: 720px) {
   .stages, .workspace { grid-template-columns: 1fr; }
   .counters { grid-template-columns: 1fr 1fr; }
+  .lanes { gap: 14px; }
   .stages li + li { border-left: 0; border-top: 1px solid var(--line); }
 }
