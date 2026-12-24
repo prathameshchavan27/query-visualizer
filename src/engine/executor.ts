@@ -1,9 +1,13 @@
 // Runs a query and records every step, so the screen can replay them.
 
+import type { IndexLookup } from "./access";
 import type { BoundCondition, BoundOperand, BoundQuery, BoundSortKey } from "./binder";
-import type { Column, Row, RowId, Table, Value } from "./storage";
+import { searchIndex } from "./btree";
+import { compareValues, type Column, type Row, type RowId, type Table, type Value } from "./storage";
 
 export type Step =
+  /** `entry` is the entry followed or matched, or null if none matched. */
+  | { kind: "readIndexPage"; page: number; entry: number | null }
   | { kind: "readPage"; table: string; page: number }
   | { kind: "checkRow"; page: number; slot: number; matched: boolean }
   | { kind: "sort"; rowCount: number; comparisons: number }
@@ -13,16 +17,26 @@ export interface QueryResult {
   columns: Column[];
   rows: Row[];
   steps: Step[];
+  /** The index search that was used, or null for a full scan. */
+  lookup: IndexLookup | null;
+  indexPagesRead: number;
+  /** Table pages only. */
   pagesRead: number;
   rowsChecked: number;
 }
 
-export function executeQuery(query: BoundQuery): QueryResult {
+/** Runs with a full scan, unless given an index lookup from `findIndexLookup`. */
+export function executeQuery(
+  query: BoundQuery,
+  lookup: IndexLookup | null = null,
+): QueryResult {
   const steps: Step[] = [];
   const rows: Row[] = [];
 
   // Each stage pulls rows from the one before it, one at a time.
-  let found = fullScan(query.table, query.where, steps);
+  let found = lookup
+    ? indexScan(query.table, lookup, query.where, steps)
+    : fullScan(query.table, query.where, steps);
   if (query.orderBy.length > 0) found = sort(found, query.orderBy, steps);
   if (query.limit !== null) found = limit(found, query.limit);
 
@@ -36,6 +50,8 @@ export function executeQuery(query: BoundQuery): QueryResult {
     columns: query.columns.map(({ name, type }) => ({ name, type })),
     rows,
     steps,
+    lookup,
+    indexPagesRead: count("readIndexPage"),
     pagesRead: count("readPage"),
     rowsChecked: count("checkRow"),
   };
@@ -63,6 +79,29 @@ function* fullScan(
       steps.push({ kind: "checkRow", page: page.id, slot, matched });
       if (matched) yield { id: { page: page.id, slot }, row };
     }
+  }
+}
+
+/**
+ * Lets the index say where the rows are, and reads only those table pages. It
+ * still tests each row, because WHERE may contain other conditions.
+ */
+function* indexScan(
+  table: Table,
+  { index, key }: IndexLookup,
+  where: BoundCondition | null,
+  steps: Step[],
+): Generator<FoundRow> {
+  let pageInMemory: number | null = null;
+  for (const id of searchIndex(index, key, steps)) {
+    if (id.page !== pageInMemory) {
+      steps.push({ kind: "readPage", table: table.name, page: id.page });
+      pageInMemory = id.page;
+    }
+    const row = table.pages[id.page]!.rows[id.slot]!;
+    const matched = where === null || evaluate(where, row) === true;
+    steps.push({ kind: "checkRow", ...id, matched });
+    if (matched) yield { id, row };
   }
 }
 
@@ -98,14 +137,6 @@ function* sort(
   });
   steps.push({ kind: "sort", rowCount: rows.length, comparisons });
   yield* rows;
-}
-
-/** NULL sorts before everything else, as in SQLite. */
-function compareValues(a: Value, b: Value): number {
-  if (a === b) return 0;
-  if (a === null) return -1;
-  if (b === null) return 1;
-  return a < b ? -1 : 1;
 }
 
 /**

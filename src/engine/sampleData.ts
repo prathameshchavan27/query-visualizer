@@ -1,3 +1,4 @@
+import { createIndex } from "./btree";
 import { createTable, insertRow, type Table } from "./storage";
 
 export const USER_COUNT = 10_000;
@@ -42,6 +43,8 @@ export function createSampleTables(): Table[] {
     insertRow(orders, [id, between(1, USER_COUNT), between(50, 5000), pick(STATUSES)]);
   }
 
+  createIndex(users, "id", true);
+  createIndex(orders, "id", true);
   return [users, orders];
 }
 

@@ -1,5 +1,12 @@
 import { expect, test } from "vitest";
-import { bindQuery, createSampleTables, executeQuery, parseQuery, type Step } from "../engine";
+import {
+  bindQuery,
+  createSampleTables,
+  executeQuery,
+  findIndexLookup,
+  parseQuery,
+  type Step,
+} from "../engine";
 import { nextPagePosition, playbackAt } from "./playback";
 
 const readPage = (page: number): Step => ({ kind: "readPage", table: "t", page });
@@ -73,4 +80,18 @@ test("the final totals agree with the engine", () => {
   expect(end.pagesRead.size).toBe(result.pagesRead);
   expect(end.rowsChecked).toBe(result.rowsChecked);
   expect(end.rowsReturned).toBe(result.rows.length);
+});
+
+test("an index search is followed down to the row", () => {
+  const query = bindQuery(parseQuery("SELECT name FROM users WHERE id = 6250"), createSampleTables());
+  const { steps } = executeQuery(query, findIndexLookup(query));
+  expect(steps.map((step) => step.kind)).toEqual([
+    "readIndexPage", "readIndexPage", "readPage", "checkRow", "returnRow",
+  ]);
+
+  const atLeaf = playbackAt(steps, 2);
+  expect(atLeaf.indexPagesRead.size).toBe(2);
+  expect(atLeaf).toMatchObject({ indexPage: steps[1], page: null });
+  expect(nextPagePosition(steps, 0)).toBe(1);
+  expect(playbackAt(steps, steps.length)).toMatchObject({ page: 100, rowsReturned: 1 });
 });
