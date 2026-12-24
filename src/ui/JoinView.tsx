@@ -1,12 +1,13 @@
-import { useMemo, useState } from "react";
-import type { JoinResult, JoinSide, RowId } from "../engine";
+import { useMemo } from "react";
+import type { JoinResult } from "../engine";
 import { Counter } from "./Counter";
 import { describeJoin, describeJoinEnd } from "./describeJoin";
-import { joinPlaybackAt, nextOuterRow, type LoopSide } from "./joinPlayback";
-import { PageMap } from "./PageMap";
+import { HashTablePanel } from "./HashTablePanel";
+import { JoinLane } from "./JoinLane";
+import { joinPlaybackAt, nextPhase, nextRow } from "./joinPlayback";
 import { ResultView } from "./ResultView";
-import { RowsTable } from "./RowsTable";
-import { usePlayer } from "./usePlayer";
+import { SortedLane } from "./SortedLane";
+import { usePlayer, type Speed } from "./usePlayer";
 import { useScrollToOnPhone } from "./useScrollToOnPhone";
 
 // A long join plays in a fixed time. A short one plays slowly enough to read.
@@ -15,17 +16,19 @@ const SPEEDS = {
   normal: { label: "Normal", seconds: 20, slowest: 3 },
   fast: { label: "Fast", seconds: 6, slowest: 12 },
 };
-type Speed = keyof typeof SPEEDS;
+
+const TITLES = { nestedLoop: "Nested loop join", hash: "Hash join", merge: "Merge join" };
 
 interface Props {
   result: JoinResult;
+  speed: Speed;
+  onSpeedChange: (speed: Speed) => void;
   onClose: () => void;
 }
 
-/** Replays a nested loop join, with one lane for each loop. */
-export function JoinView({ result, onClose }: Props) {
-  const { steps, outer, inner, stopped } = result;
-  const [speed, setSpeed] = useState<Speed>("normal");
+/** Replays a join, with one lane for each table. */
+export function JoinView({ result, speed, onSpeedChange, onClose }: Props) {
+  const { steps, outer, inner, stopped, detail } = result;
   const { seconds, slowest } = SPEEDS[speed];
   const { position, playing, toggle, seek } = usePlayer(
     steps.length,
@@ -44,7 +47,7 @@ export function JoinView({ result, onClose }: Props) {
     <>
       <section ref={top}>
         <div className="storage-head">
-          <h2>Nested loop join{sorts && ", then sort"}</h2>
+          <h2>{TITLES[detail.method]}{sorts && ", then sort"}</h2>
           <button className="tab" onClick={onClose}>Browse tables</button>
         </div>
 
@@ -52,17 +55,20 @@ export function JoinView({ result, onClose }: Props) {
           <button onClick={toggle}>{playing ? "Pause" : finished ? "Replay" : "Play"}</button>
           <button className="tab" disabled={position === 0} onClick={() => seek(position - 1)}>Back</button>
           <button className="tab" disabled={finished} onClick={() => seek(position + 1)}>Step</button>
-          <button
-            className="tab"
-            disabled={finished}
-            onClick={() => seek(nextOuterRow(steps, position))}
-          >
-            Next outer row
-          </button>
+          {detail.method !== "merge" && (
+            <button className="tab" disabled={finished} onClick={() => seek(nextRow(steps, position))}>
+              {detail.method === "hash" ? "Next row" : "Next outer row"}
+            </button>
+          )}
+          {detail.method !== "nestedLoop" && (
+            <button className="tab" disabled={finished} onClick={() => seek(nextPhase(steps, position))}>
+              Next phase
+            </button>
+          )}
           <button className="tab" disabled={finished} onClick={() => seek(steps.length)}>Skip to end</button>
           <label>
             Speed{" "}
-            <select value={speed} onChange={(event) => setSpeed(event.target.value as Speed)}>
+            <select value={speed} onChange={(event) => onSpeedChange(event.target.value as Speed)}>
               {Object.entries(SPEEDS).map(([key, { label }]) => (
                 <option key={key} value={key}>{label}</option>
               ))}
@@ -82,9 +88,24 @@ export function JoinView({ result, onClose }: Props) {
         />
 
         <dl className="counters">
-          <Counter name="Outer rows used" value={now.outerRowsKept} of={outer.table.rowCount} />
-          <Counter name="Comparisons" value={now.comparisons} of={stopped?.comparisons} />
-          <Counter name="Matches" value={now.matches} />
+          {detail.method === "nestedLoop" && (
+            <Counter name="Outer rows used" value={now.outerRowsKept} of={outer.table.rowCount} />
+          )}
+          {detail.method === "hash" && (
+            <>
+              <Counter name="Rows hashed" value={now.rowsHashed} of={inner.table.rowCount} />
+              <Counter name="Rows looked up" value={now.outerRowsKept} of={outer.table.rowCount} />
+            </>
+          )}
+          {detail.method === "merge" && (
+            <Counter name="Comparisons to sort" value={now.sortComparisons} />
+          )}
+          <Counter
+            name={detail.method === "merge" ? "To merge" : "Comparisons"}
+            value={now.comparisons}
+            of={stopped?.comparisons}
+          />
+          {detail.method !== "hash" && <Counter name="Matches" value={now.matches} />}
           <Counter name="Rows returned" value={now.rowsReturned} />
         </dl>
 
@@ -94,14 +115,37 @@ export function JoinView({ result, onClose }: Props) {
         </p>
 
         <div className="lanes">
-          <Lane title={`Outer loop: ${outer.name}`} checkedLabel="used" side={outer} loop={now.outer} finished={finished} result={pair?.outer} />
-          <Lane title={`Inner loop: ${inner.name}`} checkedLabel="match" side={inner} loop={now.inner} finished={finished} result={pair?.inner} />
+          {detail.method === "nestedLoop" && (
+            <>
+              <JoinLane title={`Outer loop: ${outer.name}`} checkedLabel="used" side={outer} loop={now.outer} active={!finished} result={pair?.outer} />
+              <JoinLane title={`Inner loop: ${inner.name}`} checkedLabel="match" side={inner} loop={now.inner} active={!finished} result={pair?.inner} />
+            </>
+          )}
+          {detail.method === "hash" && (
+            <>
+              {now.probing ? (
+                <JoinLane key="probe" title={`2. Look up: ${outer.name}`} checkedLabel="used" side={outer} loop={now.outer} active={!finished} result={pair?.outer} />
+              ) : (
+                <JoinLane key="build" title={`1. Build from: ${inner.name}`} checkedLabel="used" side={inner} loop={now.inner} active result={undefined} />
+              )}
+              <HashTablePanel buckets={detail.buckets} inner={inner} now={now} result={pair?.inner} />
+            </>
+          )}
+          {detail.method === "merge" && (
+            <>
+              <SortedLane side={outer} keyName={detail.keyNames.outer} loop={now.outer} sorted={detail.sorted.outer} isSorted={now.sidesSorted > 0} place={now.place?.outer} result={pair?.outer} />
+              <SortedLane side={inner} keyName={detail.keyNames.inner} loop={now.inner} sorted={detail.sorted.inner} isSorted={now.sidesSorted > 1} place={now.place?.inner} result={pair?.inner} />
+            </>
+          )}
         </div>
         <ul className="legend" aria-hidden="true">
           <li><span className="current" />Here now</li>
-          <li><span className="matched" />Used or matched</li>
-          <li><span className="read" />No match</li>
-          <li><span />Not visited in this pass</li>
+          {detail.method !== "merge" && <li><span className="matched" />Used or matched</li>}
+          <li>
+            <span className="read" />
+            {{ nestedLoop: "No match", hash: "Read, or has rows", merge: "Read" }[detail.method]}
+          </li>
+          <li><span />{detail.method === "nestedLoop" ? "Not visited in this pass" : "Not read, or empty"}</li>
         </ul>
       </section>
 
@@ -120,56 +164,5 @@ export function JoinView({ result, onClose }: Props) {
         }
       />
     </>
-  );
-}
-
-interface LaneProps {
-  title: string;
-  checkedLabel: string;
-  side: JoinSide;
-  loop: LoopSide;
-  finished: boolean;
-  /** The row behind the latest result, to show instead of the loop's place. */
-  result: RowId | undefined;
-}
-
-function Lane({ title, checkedLabel, side: { table }, loop, finished, result }: LaneProps) {
-  const pages = useMemo(() => table.pages.map((page) => page.id), [table]);
-  const page = result?.page ?? loop.page;
-  const slot = result?.slot ?? loop.slot ?? undefined;
-  const checked = useMemo(() => {
-    if (!result) return loop.checked;
-    const only: boolean[] = [];
-    only[result.slot] = true;
-    return only;
-  }, [result, loop]);
-
-  const classOf = (id: number) => {
-    if (id === page && (result || !finished)) return "current";
-    if (loop.matched.has(id)) return "matched";
-    return loop.visited.has(id) ? "read" : undefined;
-  };
-
-  return (
-    <div className="lane">
-      <h3>{title}</h3>
-      <p className="note">{table.rowCount.toLocaleString("en")} rows</p>
-      <PageMap pages={pages} classOf={classOf} />
-      {page === null ? (
-        <p className="note">Not started.</p>
-      ) : (
-        <>
-          <p className="note">Page {page}</p>
-          <RowsTable
-            label={`${title}, page ${page}`}
-            columns={table.columns}
-            rows={table.pages[page]!.rows}
-            checked={checked}
-            checkedLabel={checkedLabel}
-            highlighted={slot}
-          />
-        </>
-      )}
-    </div>
   );
 }

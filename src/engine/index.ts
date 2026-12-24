@@ -26,10 +26,12 @@ export { bindQuery, type BoundQuery } from "./binder";
 export { executeQuery, type QueryResult, type Step } from "./executor";
 export {
   executeJoin,
+  joinMethods,
+  type JoinMethod,
   type JoinResult,
-  type JoinSide,
-  type JoinStep,
+  type TableSide,
 } from "./join";
+export type { JoinSide, JoinStep, KeyedRow } from "./joinWork";
 export { parseQuery } from "./parser";
 export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";

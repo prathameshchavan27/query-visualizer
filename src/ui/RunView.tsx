@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { QueryResult, Table } from "../engine";
 import { Counter } from "./Counter";
 import { describe, describeEnd } from "./describe";
@@ -8,7 +8,7 @@ import { PageMap } from "./PageMap";
 import { indexPageClass, nextPagePosition, playbackAt, tablePageClass } from "./playback";
 import { ResultView } from "./ResultView";
 import { RowsTable } from "./RowsTable";
-import { usePlayer } from "./usePlayer";
+import { usePlayer, type Speed } from "./usePlayer";
 import { useScrollToOnPhone } from "./useScrollToOnPhone";
 
 const SPEEDS = {
@@ -20,18 +20,18 @@ const SPEEDS = {
 // each one can be read.
 const SHORT_RUN_STEPS = 12;
 const MIN_SECONDS = 1.5;
-type Speed = keyof typeof SPEEDS;
 
 interface Props {
   table: Table;
   result: QueryResult;
+  speed: Speed;
+  onSpeedChange: (speed: Speed) => void;
   onClose: () => void;
 }
 
 /** Replays a finished run, and shows the result rows as they are found. */
-export function RunView({ table, result, onClose }: Props) {
+export function RunView({ table, result, speed, onSpeedChange, onClose }: Props) {
   const { steps } = result;
-  const [speed, setSpeed] = useState<Speed>("normal");
   const player = usePlayer(steps.length, stepsPerSecond(speed, result));
   const { position, playing } = player;
   const now = useMemo(() => playbackAt(steps, position), [steps, position]);
@@ -87,7 +87,7 @@ export function RunView({ table, result, onClose }: Props) {
           </button>
           <label>
             Speed{" "}
-            <select value={speed} onChange={(event) => setSpeed(event.target.value as Speed)}>
+            <select value={speed} onChange={(event) => onSpeedChange(event.target.value as Speed)}>
               {Object.entries(SPEEDS).map(([key, { label }]) => (
                 <option key={key} value={key}>{label}</option>
               ))}
