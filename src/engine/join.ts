@@ -169,7 +169,7 @@ function prepare(query: BoundQuery, outerSide: TableSide, maxComparisons: number
 }
 
 /** The first condition of the form `a.x = b.y`, with a column from each table. */
-function findKey(query: BoundQuery, outerSide: TableSide): JoinKey | null {
+export function findKey(query: BoundQuery, outerSide: TableSide): JoinKey | null {
   const leftWidth = query.table.columns.length;
   for (const condition of query.join ? conditionsOf(query) : []) {
     if (condition.kind !== "compare" || condition.operator !== "=") continue;

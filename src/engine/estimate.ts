@@ -39,10 +39,7 @@ export function estimateRows(
 
   // Treat the conditions as unrelated, so their shares multiply. When they are
   // related, as city and state would be, the result is too low.
-  const parts = groupRanges(conditionsOf(query)).map((conditions) => ({
-    conditions,
-    share: shareOfRange(conditions, columns),
-  }));
+  const parts = estimateParts(conditionsOf(query), columns);
   const matching = parts.reduce((rows, { share }) => rows * share, candidates);
   return {
     candidates,
@@ -50,6 +47,21 @@ export function estimateRows(
     matching,
     returned: query.limit === null ? matching : Math.min(matching, query.limit),
   };
+}
+
+function estimateParts(
+  conditions: BoundCondition[],
+  columns: ColumnStatistics[],
+): EstimatePart[] {
+  return groupRanges(conditions).map((group) => ({
+    conditions: group,
+    share: shareOfRange(group, columns),
+  }));
+}
+
+/** The share of rows, or pairs, that meet all of the conditions. */
+export function shareOfAll(conditions: BoundCondition[], columns: ColumnStatistics[]): number {
+  return estimateParts(conditions, columns).reduce((product, { share }) => product * share, 1);
 }
 
 /** Puts conditions such as `age > 20` and `age < 30` together. */

@@ -2,28 +2,31 @@ import { useMemo, useState } from "react";
 import {
   bindQuery,
   collectStatistics,
+  costOf,
   createSampleTables,
   estimateRows,
-  executeJoin,
   executeQuery,
   findIndexInWrongOrder,
-  findIndexLookups,
   joinMethods,
+  measureWork,
   parseQuery,
+  planQuery,
   QueryError,
+  runPlan,
   stages,
   type BoundQuery,
   type IndexLookup,
-  type JoinMethod,
   type JoinResult,
+  type PlanOption,
   type Query,
   type QueryResult,
   type Table,
-  type TableSide,
 } from "../engine";
 import { ErrorMessage } from "./ErrorMessage";
 import { EstimatePanel } from "./EstimatePanel";
 import { JoinView } from "./JoinView";
+import { planId, planName } from "./planNames";
+import { PlanPanel } from "./PlanPanel";
 import { QueryStructure } from "./QueryStructure";
 import { RaceView } from "./RaceView";
 import { RunView } from "./RunView";
@@ -49,26 +52,12 @@ const statistics = new Map(tables.map((table) => [table, collectStatistics(table
 const statisticsOf = (table: Table) => statistics.get(table)!;
 const builtInIndexes = new Set(tables.flatMap((table) => table.indexes));
 
-/** The choice in the "Find rows with" list, other than an index name. */
-const FULL_SCAN = "full scan";
-
-const METHOD_NAMES: Record<JoinMethod, string> = {
-  nestedLoop: "Nested loop",
-  hash: "Hash join",
-  merge: "Merge join",
-};
-
-/**
- * A hash join builds its table from the inner side, so the smaller one goes
- * there. The other methods start with the FROM table outside.
- */
-function defaultOuterSide({ table, join }: BoundQuery, method: JoinMethod): TableSide {
-  return method === "hash" && join && table.rowCount < join.table.rowCount ? "right" : "left";
-}
+/** The choice that lets the planner decide, other than a plan's id. */
+const AUTOMATIC = "automatic";
 
 type Run = { id: number; sql: string } & (
-  | { kind: "single"; table: Table; method: string; result: QueryResult }
-  | { kind: "join"; joinMethod: JoinMethod; outerSide: TableSide; result: JoinResult }
+  | { kind: "single"; table: Table; planId: string; result: QueryResult }
+  | { kind: "join"; planId: string; result: JoinResult }
   | { kind: "race"; table: Table; indexRun: QueryResult; scanRun: QueryResult }
 );
 
@@ -79,6 +68,31 @@ function rowsReturned(run: Run): number | null {
     case "race": return run.scanRun.rows.length;
     case "join": return run.result.stopped ? null : run.result.rows.length;
   }
+}
+
+/** Null for a race, which runs two plans, and for a run that stopped early. */
+function actualCost(run: Run): number | null {
+  if (run.kind === "race" || (run.kind === "join" && run.result.stopped)) return null;
+  return costOf(
+    measureWork(
+      run.kind === "join"
+        ? { kind: "join", result: run.result }
+        : { kind: "scan", result: run.result },
+    ),
+  );
+}
+
+/** The plan with this id if it fits the query, or else the cheapest. */
+function choosePlan(options: readonly PlanOption[], id: string): PlanOption | undefined {
+  return options.find(({ plan }) => planId(plan) === id) ?? options[0];
+}
+
+/** The index to race: the chosen one, or else the cheapest one that fits. */
+function indexToRace(options: readonly PlanOption[], chosen?: PlanOption): IndexLookup | null {
+  for (const option of [chosen, ...options]) {
+    if (option?.plan.kind === "scan" && option.plan.lookup) return option.plan.lookup;
+  }
+  return null;
 }
 
 interface Check {
@@ -103,46 +117,36 @@ function checkSql(sql: string): Check {
 export function App() {
   const [sql, setSql] = useState(EXAMPLE);
   const [lastRun, setLastRun] = useState<Run>();
-  const [chosen, setChosen] = useState<string | null>(null);
-  const [chosenJoin, setChosenJoin] = useState<JoinMethod>("nestedLoop");
-  const [chosenSide, setChosenSide] = useState<TableSide | null>(null);
+  const [choice, setChoice] = useState(AUTOMATIC);
   // Kept here because each run gets a new player, which would forget it.
   const [speed, setSpeed] = useState<Speed>("normal");
   const [, setIndexChanges] = useState(0);
   const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
-  const lookups = bound ? findIndexLookups(bound) : [];
-  // Without a choice that fits this query, use the best index.
-  const lookup = lookups.find(({ index }) => index.name === chosen) ?? lookups[0] ?? null;
-  const method = lookup && chosen !== FULL_SCAN ? lookup.index.name : FULL_SCAN;
-  const joins = bound?.join ? joinMethods(bound) : [];
-  const joinMethod = joins.includes(chosenJoin) ? chosenJoin : "nestedLoop";
-  const outerSide = chosenSide ?? (bound ? defaultOuterSide(bound, joinMethod) : "left");
+  const options = bound ? planQuery(bound, statisticsOf) : [];
+  const selected = choosePlan(options, choice);
+  const isAutomatic = !options.some(({ plan }) => planId(plan) === choice);
+  const raceIndex = indexToRace(options, selected);
   const id = (lastRun?.id ?? 0) + 1;
 
-  function run() {
-    if (!bound) return;
-    if (bound.join) return join(sql, bound, joinMethod, outerSide);
-    const result = executeQuery(bound, method === FULL_SCAN ? null : lookup);
-    setLastRun({ kind: "single", id, sql, method, table: bound.table, result });
+  function run(runSql: string, bound: BoundQuery, { plan }: PlanOption) {
+    const done = runPlan(bound, plan);
+    const shared = { id, sql: runSql, planId: planId(plan) };
+    setLastRun(
+      done.kind === "join"
+        ? { ...shared, ...done }
+        : { ...shared, kind: "single", table: bound.table, result: done.result },
+    );
   }
 
-  function join(joinSql: string, bound: BoundQuery, method: JoinMethod, side: TableSide) {
-    const result = executeJoin(bound, { method, outerSide: side });
-    setLastRun({ kind: "join", id, sql: joinSql, joinMethod: method, outerSide: side, result });
-  }
-
-  function joinExample(exampleSql: string) {
+  /** Puts an example in the box and starts it. */
+  function tryExample(exampleSql: string, asRace: boolean) {
     const { bound } = checkSql(exampleSql);
     if (!bound) return;
     setSql(exampleSql);
-    setChosenSide(null);
-    join(exampleSql, bound, chosenJoin, defaultOuterSide(bound, chosenJoin));
-  }
-
-  function raceExample(exampleSql: string) {
-    const { bound } = checkSql(exampleSql);
-    setSql(exampleSql);
-    race(exampleSql, bound, bound && findIndexLookups(bound)[0]);
+    const options = planQuery(bound, statisticsOf);
+    const selected = choosePlan(options, choice)!;
+    if (asRace) race(exampleSql, bound, indexToRace(options, selected));
+    else run(exampleSql, bound, selected);
   }
 
   function race(raceSql: string, bound?: BoundQuery, lookup?: IndexLookup | null) {
@@ -157,13 +161,10 @@ export function App() {
     });
   }
 
-  // A run is hidden once the query, or the way to find rows, no longer matches it.
+  // A run is hidden once the query, or the plan, no longer matches it.
   const upToDate =
     lastRun?.sql === sql &&
-    (lastRun.kind === "race" ||
-      (lastRun.kind === "join"
-        ? lastRun.joinMethod === joinMethod && lastRun.outerSide === outerSide
-        : lastRun.method === method));
+    (lastRun.kind === "race" || (selected && lastRun.planId === planId(selected.plan)));
   const current = upToDate ? lastRun : null;
   const estimate = useMemo(() => bound && estimateRows(bound, statisticsOf), [bound]);
   const wrongOrder = bound ? findIndexInWrongOrder(bound) : null;
@@ -197,73 +198,45 @@ export function App() {
             rows={6}
           />
           <div className="run">
-            <button disabled={!bound} onClick={run}>Run query</button>
-            {bound?.join ? (
-              <>
-                <label>
-                  Join method{" "}
-                  <select
-                    value={joinMethod}
-                    onChange={(event) => {
-                      setChosenJoin(event.target.value as JoinMethod);
-                      setChosenSide(null);
-                    }}
-                  >
-                    {joins.map((method) => (
-                      <option key={method} value={method}>{METHOD_NAMES[method]}</option>
-                    ))}
-                  </select>
-                </label>
-                {joinMethod === "nestedLoop" && (
-                  <label>
-                    Outer loop{" "}
-                    <select
-                      value={outerSide}
-                      onChange={(event) => setChosenSide(event.target.value as TableSide)}
-                    >
-                      <option value="left">{bound.name}</option>
-                      <option value="right">{bound.join.name}</option>
-                    </select>
-                  </label>
-                )}
-                {joinMethod === "hash" && (
-                  <label>
-                    Build from{" "}
-                    <select
-                      value={outerSide}
-                      onChange={(event) => setChosenSide(event.target.value as TableSide)}
-                    >
-                      {/* The table that is not outside is the one to build from. */}
-                      <option value="right">{bound.name}</option>
-                      <option value="left">{bound.join.name}</option>
-                    </select>
-                  </label>
-                )}
-              </>
-            ) : (
-              <button className="tab" disabled={!lookup} onClick={() => race(sql, bound, lookup)}>
+            <button
+              disabled={!bound || !selected}
+              onClick={() => bound && selected && run(sql, bound, selected)}
+            >
+              Run query
+            </button>
+            {!bound?.join && (
+              <button
+                className="tab"
+                disabled={!raceIndex}
+                onClick={() => race(sql, bound, raceIndex)}
+              >
                 Race index against full scan
               </button>
             )}
-            {lookup && (
+            {bound && options.length > 1 && (
               <label>
-                Find rows with{" "}
-                <select value={method} onChange={(event) => setChosen(event.target.value)}>
-                  {lookups.map(({ index }) => (
-                    <option key={index.name} value={index.name}>Index on {index.name}</option>
+                Plan{" "}
+                <select
+                  value={isAutomatic ? AUTOMATIC : choice}
+                  onChange={(event) => setChoice(event.target.value)}
+                >
+                  <option value={AUTOMATIC}>
+                    Automatic: {planName(options[0]!.plan, bound)}
+                  </option>
+                  {options.map(({ plan }) => (
+                    <option key={planId(plan)} value={planId(plan)}>{planName(plan, bound)}</option>
                   ))}
-                  <option value={FULL_SCAN}>Full scan</option>
                 </select>
               </label>
             )}
           </div>
-          {joins.length === 1 && (
+          {bound?.join && joinMethods(bound).length === 1 && (
             <p className="note">
               Only a nested loop can run this join. The other methods need two columns that
               must be equal, such as users.id = orders.user_id.
             </p>
           )}
-          {bound?.where && !bound.join && !lookup && (
+          {bound?.where && !bound.join && !raceIndex && (
             <p className="note">
               No index fits this query, so it needs a full scan.{" "}
               {wrongOrder
@@ -273,23 +246,31 @@ export function App() {
           )}
           {error && <ErrorMessage sql={sql} error={error} />}
 
-          {bound && estimate && (
-            <EstimatePanel query={bound} estimate={estimate} actual={current && rowsReturned(current)} />
-          )}
-
           <h2>Joins to try</h2>
           <div className="examples">
             {JOINS.map(({ name, sql }) => (
-              <button key={name} className="tab" onClick={() => joinExample(sql)}>{name}</button>
+              <button key={name} className="tab" onClick={() => tryExample(sql, false)}>{name}</button>
             ))}
           </div>
 
           <h2>Races to try</h2>
           <div className="examples">
             {RACES.map(({ name, sql }) => (
-              <button key={name} className="tab" onClick={() => raceExample(sql)}>{name}</button>
+              <button key={name} className="tab" onClick={() => tryExample(sql, true)}>{name}</button>
             ))}
           </div>
+
+          {bound && estimate && (
+            <EstimatePanel query={bound} estimate={estimate} actual={current && rowsReturned(current)} />
+          )}
+          {bound && selected && (
+            <PlanPanel
+              query={bound}
+              options={options}
+              selected={selected}
+              actualCost={current && actualCost(current)}
+            />
+          )}
 
           {query && (
             <>

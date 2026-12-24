@@ -9,7 +9,7 @@ export interface Stage {
 /** The stages a query passes through, in order. */
 export const stages: readonly Stage[] = [
   { name: "Parser", job: "Turns SQL text into structured data", ready: true },
-  { name: "Planner", job: "Picks the cheapest way to run it", ready: false },
+  { name: "Planner", job: "Picks the cheapest way to run it", ready: true },
   { name: "Engine", job: "Runs it and records every step", ready: true },
   { name: "Animation", job: "Plays the steps back", ready: true },
 ];
@@ -39,6 +39,15 @@ export {
 } from "./join";
 export type { JoinSide, JoinStep, KeyedRow } from "./joinWork";
 export { parseQuery } from "./parser";
+export {
+  COSTS,
+  costOf,
+  measureWork,
+  planQuery,
+  runPlan,
+  type Plan,
+  type PlanOption,
+} from "./planner";
 export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";
 export { createSampleTables } from "./sampleData";
