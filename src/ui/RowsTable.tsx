@@ -9,14 +9,20 @@ interface Props {
   checked?: readonly boolean[];
   /** The row to outline and keep in view. */
   highlighted?: number;
+  /** Adds a button to each row. */
+  onOpen?: (row: number) => void;
 }
 
-export const RowsTable = memo(function RowsTable({ label, columns, rows, checked, highlighted }: Props) {
+export const RowsTable = memo(function RowsTable({ label, columns, rows, checked, highlighted, onOpen }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
   // Keep the highlighted row in view by scrolling this box, never the whole page.
   useEffect(() => {
-    if (highlighted === undefined || !box.current) return;
+    if (!box.current) return;
+    if (highlighted === undefined) {
+      if (checked) box.current.scrollTop = 0; // A new page has just been read.
+      return;
+    }
     const row = box.current.querySelectorAll<HTMLElement>("tbody tr")[highlighted];
     if (row) box.current.scrollTop = row.offsetTop - box.current.clientHeight / 2;
   }, [highlighted, rows]);
@@ -30,6 +36,7 @@ export const RowsTable = memo(function RowsTable({ label, columns, rows, checked
             {columns.map((column, i) => (
               <th key={i} className={column.type}>{column.name}</th>
             ))}
+            {onOpen && <th />}
           </tr>
         </thead>
         <tbody>
@@ -39,6 +46,13 @@ export const RowsTable = memo(function RowsTable({ label, columns, rows, checked
               {columns.map((column, j) => (
                 <td key={j} className={column.type}>{row[j] ?? "NULL"}</td>
               ))}
+              {onOpen && (
+                <td>
+                  <button className="tab" aria-label={`Open: ${row.join(", page ")}`} onClick={() => onOpen(i)}>
+                    Open
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

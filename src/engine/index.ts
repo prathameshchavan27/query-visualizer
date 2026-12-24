@@ -14,6 +14,8 @@ export const stages: readonly Stage[] = [
   { name: "Animation", job: "Plays the steps back", ready: true },
 ];
 
+export { findIndexLookup, type IndexLookup } from "./access";
+export { indexLevels, type Index, type IndexPage } from "./btree";
 export { bindQuery, type BoundQuery } from "./binder";
 export { executeQuery, type QueryResult, type Step } from "./executor";
 export { parseQuery } from "./parser";

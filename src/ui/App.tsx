@@ -3,6 +3,7 @@ import {
   bindQuery,
   createSampleTables,
   executeQuery,
+  findIndexLookup,
   parseQuery,
   QueryError,
   stages,
@@ -22,6 +23,7 @@ const tables = createSampleTables();
 interface Run {
   id: number;
   sql: string;
+  useIndex: boolean;
   table: Table;
   result: QueryResult;
 }
@@ -48,12 +50,15 @@ function checkSql(sql: string): Check {
 export function App() {
   const [sql, setSql] = useState(EXAMPLE);
   const [lastRun, setLastRun] = useState<Run>();
+  const [useIndex, setUseIndex] = useState(true);
   const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
+  const lookup = bound ? findIndexLookup(bound) : null;
 
   function run() {
     if (!bound) return;
     const id = (lastRun?.id ?? 0) + 1;
-    setLastRun({ id, sql, table: bound.table, result: executeQuery(bound) });
+    const result = executeQuery(bound, useIndex ? lookup : null);
+    setLastRun({ id, sql, useIndex, table: bound.table, result });
   }
 
   return (
@@ -83,7 +88,19 @@ export function App() {
             spellCheck={false}
             rows={6}
           />
-          <button disabled={!bound} onClick={run}>Run query</button>
+          <div className="run">
+            <button disabled={!bound} onClick={run}>Run query</button>
+            {lookup && (
+              <label>
+                <input
+                  type="checkbox"
+                  checked={useIndex}
+                  onChange={(event) => setUseIndex(event.target.checked)}
+                />{" "}
+                Use the index on {lookup.index.name}
+              </label>
+            )}
+          </div>
           {error && <ErrorMessage sql={sql} error={error} />}
           {query && (
             <>
@@ -93,8 +110,8 @@ export function App() {
           )}
         </section>
         <div className="output">
-          {/* A run is hidden once the query no longer matches it. */}
-          {lastRun?.sql === sql ? (
+          {/* A run is hidden once the query or the choice of index changes. */}
+          {lastRun?.sql === sql && lastRun.useIndex === useIndex ? (
             <RunView
               key={lastRun.id}
               table={lastRun.table}

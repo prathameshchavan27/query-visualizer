@@ -1,6 +1,8 @@
 // Tables store their rows in fixed-size pages. A database reads and writes
 // whole pages, so the number of pages touched is the main cost of a query.
 
+import type { Index } from "./btree";
+
 export type Value = number | string | null;
 export type Row = readonly Value[];
 
@@ -20,6 +22,7 @@ export interface Table {
   columns: readonly Column[];
   pages: Page[];
   rowCount: number;
+  indexes: Index[];
 }
 
 /** Where a row lives. Indexes will store these to find rows quickly. */
@@ -36,7 +39,7 @@ const ROW_OVERHEAD = 8;
 const INTEGER_BYTES = 8;
 
 export function createTable(name: string, columns: readonly Column[]): Table {
-  return { name, columns, pages: [], rowCount: 0 };
+  return { name, columns, pages: [], rowCount: 0, indexes: [] };
 }
 
 export function rowBytes(row: Row): number {
@@ -51,6 +54,9 @@ export function rowBytes(row: Row): number {
 /** Adds a row to the last page, or to a new page when it does not fit. */
 export function insertRow(table: Table, row: Row): RowId {
   checkRow(table, row);
+  if (table.indexes.length > 0) {
+    throw new Error("Adding rows to an indexed table is not supported yet");
+  }
 
   const bytes = rowBytes(row);
   if (bytes > PAGE_BYTES) {
@@ -67,6 +73,14 @@ export function insertRow(table: Table, row: Row): RowId {
   page.usedBytes += bytes;
   table.rowCount += 1;
   return { page: page.id, slot: page.rows.length - 1 };
+}
+
+/** Sort order for values. NULL comes before everything else, as in SQLite. */
+export function compareValues(a: Value, b: Value): number {
+  if (a === b) return 0;
+  if (a === null) return -1;
+  if (b === null) return 1;
+  return a < b ? -1 : 1;
 }
 
 function checkRow(table: Table, row: Row): void {

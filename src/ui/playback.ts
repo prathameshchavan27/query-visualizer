@@ -14,7 +14,11 @@ export interface ScannedRow {
 export interface Playback {
   /** The step that just happened, or null before the first one. */
   current: Step | null;
-  /** The page in memory now. */
+  /** Index pages read so far, from the root down. */
+  indexPagesRead: ReadonlySet<number>;
+  /** The latest index page, and the entry followed or matched on it. */
+  indexPage: { page: number; entry: number | null } | null;
+  /** The table page in memory now. */
   page: number | null;
   /** Rows checked so far on that page. True means the row matched. */
   checked: boolean[];
@@ -30,6 +34,8 @@ export interface Playback {
 
 /** `position` is how many steps have been played. */
 export function playbackAt(steps: readonly Step[], position: number): Playback {
+  const indexPagesRead = new Set<number>();
+  let indexPage: Playback["indexPage"] = null;
   const pagesRead = new Set<number>();
   const pagesWithMatches = new Set<number>();
   let page: number | null = null;
@@ -43,7 +49,10 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
 
   for (let i = 0; i < position; i++) {
     const step = steps[i]!;
-    if (step.kind === "readPage") {
+    if (step.kind === "readIndexPage") {
+      indexPagesRead.add(step.page);
+      indexPage = step;
+    } else if (step.kind === "readPage") {
       page = step.page;
       checked = [];
       checkedByPage.set(page, checked);
@@ -65,6 +74,8 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
 
   return {
     current: steps[position - 1] ?? null,
+    indexPagesRead,
+    indexPage,
     page,
     checked,
     pagesRead,
@@ -81,10 +92,10 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
   };
 }
 
-/** The position just after the next page is read, or the sort, or the end. */
+/** The position just after the next page read or sort, or the end. */
 export function nextPagePosition(steps: readonly Step[], position: number): number {
   const index = steps.findIndex(
-    (step, i) => i >= position && (step.kind === "readPage" || step.kind === "sort"),
+    (step, i) => i >= position && ["readIndexPage", "readPage", "sort"].includes(step.kind),
   );
   return index === -1 ? steps.length : index + 1;
 }
