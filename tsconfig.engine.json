@@ -1,0 +1,11 @@
+{
+  // The engine must also run on a server later, so it is checked
+  // without browser types: using `document` or `window` here is an error.
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src/engine"],
+  "exclude": ["src/engine/**/*.test.ts"]
+}
