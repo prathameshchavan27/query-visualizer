@@ -95,6 +95,25 @@ section > p { margin: 0; }
 .index-tree .page-map { grid-template-columns: repeat(auto-fit, 14px); justify-content: center; }
 .index-tree small { display: block; margin-bottom: 4px; }
 
+.tree-diagram { overflow-x: auto; padding: 16px 12px; background: var(--panel); border: 1px solid var(--line); }
+.tree-diagram ul { position: relative; display: flex; justify-content: center; width: max-content; min-width: 100%; margin: 0; padding: 0; list-style: none; }
+.tree-diagram li { position: relative; display: flex; flex-direction: column; align-items: center; padding: 0 5px; }
+.tree-diagram li > ul { margin-top: 28px; }
+/* Connecting lines: one down from each parent, a bar across, one to each child. */
+.tree-diagram li > ul::before { content: ""; position: absolute; top: -28px; left: 50%; height: 14px; border-left: 1px solid var(--muted); }
+.tree-diagram li li::before { content: ""; position: absolute; top: -14px; left: 50%; height: 14px; border-left: 1px solid var(--muted); }
+.tree-diagram li li::after { content: ""; position: absolute; top: -14px; left: 0; right: 0; border-top: 1px solid var(--muted); }
+.tree-diagram li li:first-child::after { left: 50%; }
+.tree-diagram li li:last-child::after { right: 50%; }
+.tree-page { display: flex; background: var(--bg); border: 1px solid var(--muted); font: 0.85rem/1 ui-monospace, Menlo, monospace; }
+.tree-page > span { padding: 7px 6px; white-space: nowrap; }
+.tree-page > span + span { border-left: 1px solid var(--line); }
+.tree-page.active { outline: 2px solid var(--accent); }
+.tree-page.too-full { outline: 2px solid var(--error); }
+.tree-page .new-key { background: var(--match-soft); font-weight: 700; }
+.player input { width: 5em; padding: 5px 8px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); }
+.form-error { color: var(--error); font-size: 0.9rem; }
+
 .run { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; }
 .run label { font-size: 0.9rem; font-weight: 400; }
 .run input { accent-color: var(--accent); }

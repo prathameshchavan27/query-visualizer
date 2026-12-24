@@ -2,7 +2,7 @@
 
 See what a database does to answer a SQL query, step by step.
 
-**Status:** early development. `SELECT` with `WHERE`, `ORDER BY` and `LIMIT` runs on one table, using a full scan or a B-tree index on `id`. You can replay every page read and row check. Adding rows to an index and joins are next.
+**Status:** early development. `SELECT` with `WHERE`, `ORDER BY` and `LIMIT` runs on one table, using a full scan or a B-tree index on `id`. You can replay every page read and row check. Under Storage, **Practice tree** is a small B-tree where you can insert numbers and watch pages split. Comparing index and full-scan runs side by side, and joins, are next.
 
 ## Run it
 
