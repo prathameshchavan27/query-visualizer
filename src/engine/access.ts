@@ -47,11 +47,12 @@ export function findIndexInWrongOrder(query: BoundQuery): Index | null {
 
 /**
  * The columns that must equal one value in every result row. Conditions under
- * AND always apply, but those under OR or NOT may not.
+ * AND always apply, but those under OR or NOT may not. Joins do not use
+ * indexes yet.
  */
 function fixedValues(query: BoundQuery): Map<number, Value> {
   const values = new Map<number, Value>();
-  if (query.where) collect(query.where);
+  if (query.where && !query.join) collect(query.where);
   return values;
 
   function collect(condition: BoundCondition): void {

@@ -148,7 +148,6 @@ test.each([
   ["SELECT id FROM people WHERE age = 'x'", "Cannot compare a number with a text value", "age = 'x'"],
   ["SELECT id FROM people WHERE 1 = 'x'", "Cannot compare a number with a text value", null],
   ["SELECT id FROM people ORDER BY x", "people has no column called x. Try: id, name, age", "x"],
-  ["SELECT id FROM people JOIN people q ON 1 = 1", "JOIN cannot run yet", "people q ON 1 = 1"],
 ])("error: %s", (sql, message, at) => {
   expect(errorFor(sql)).toEqual([message, at]);
 });
