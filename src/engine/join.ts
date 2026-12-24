@@ -1,26 +1,22 @@
-// Joins two tables with a nested loop: for each row of the outer table, look
-// at every row of the inner one. It works for any condition, but the number of
-// comparisons is one row count times the other.
+// Joins two tables, using one of three methods.
 
 import type { BoundCondition, BoundQuery } from "./binder";
-import { evaluate, limit, sort, type SortStep } from "./executor";
-import type { Column, RowId, Table } from "./storage";
+import { evaluate, limit, sort } from "./executor";
+import { createBuckets, hashJoin, type Bucket } from "./hashJoin";
+import type { FoundPair, JoinKey, JoinSide, JoinStep, JoinWork } from "./joinWork";
+import { mergeJoin, type SortedSides } from "./mergeJoin";
+import { nestedLoopJoin } from "./nestedLoopJoin";
+import type { Column } from "./storage";
 import type { Row } from "./values";
 
-export type JoinStep =
-  | { kind: "readOuterPage"; page: number }
-  /** `kept` is false if WHERE already rules the row out. */
-  | { kind: "pickOuterRow"; page: number; slot: number; kept: boolean }
-  | { kind: "readInnerPage"; page: number }
-  /** Compares the latest outer row with this row of the inner table. */
-  | { kind: "compare"; page: number; slot: number; matched: boolean }
-  | SortStep
-  | { kind: "returnRow"; outer: RowId; inner: RowId };
+export type JoinMethod = "nestedLoop" | "hash" | "merge";
+export type TableSide = "left" | "right";
 
-/** One of the two tables, under the name the query uses for it. */
-export interface JoinSide {
-  table: Table;
-  name: string;
+export interface JoinOptions {
+  method?: JoinMethod;
+  /** Which table is the outer one. The FROM table is on the left. */
+  outerSide?: TableSide;
+  maxComparisons?: number;
 }
 
 export interface JoinResult {
@@ -29,112 +25,46 @@ export interface JoinResult {
   steps: JoinStep[];
   outer: JoinSide;
   inner: JoinSide;
-  /** Outer rows that started a pass over the inner table. */
+  /** Outer rows that were looked up in the inner table. */
   outerRowsKept: number;
+  /** Comparisons between the two tables, not those used for sorting. */
   comparisons: number;
-  /** Set if the join was too big to finish: what it would have needed. */
-  stopped: { outerRows: number; comparisons: number } | null;
+  stopped: JoinWork["stopped"];
+  /** What the method built along the way. */
+  detail:
+    | { method: "nestedLoop" }
+    | { method: "hash"; buckets: Bucket[]; keyNames: KeyNames }
+    | { method: "merge"; sorted: SortedSides; keyNames: KeyNames };
+}
+
+export interface KeyNames {
+  outer: string;
+  inner: string;
 }
 
 /** Every comparison is recorded, so a huge join would fill the memory. */
 export const MAX_COMPARISONS = 200_000;
 
-interface FoundPair {
-  outer: RowId;
-  inner: RowId;
-  /** The left table's values, then the right table's, whichever is outer. */
-  row: Row;
+/** Hash and merge joins need a condition that two columns are equal. */
+export function joinMethods(query: BoundQuery): JoinMethod[] {
+  return findKey(query, "left") ? ["nestedLoop", "hash", "merge"] : ["nestedLoop"];
 }
 
-/** The FROM table is the outer one, unless `outerSide` is "right". */
-export function executeJoin(
-  query: BoundQuery,
-  outerSide: "left" | "right" = "left",
-  maxComparisons = MAX_COMPARISONS,
-): JoinResult {
-  if (!query.join) throw new Error("This query has no JOIN");
-  const left: JoinSide = { table: query.table, name: query.name };
-  const right: JoinSide = { table: query.join.table, name: query.join.name };
-  const [outer, inner] = outerSide === "left" ? [left, right] : [right, left];
+export function executeJoin(query: BoundQuery, options: JoinOptions = {}): JoinResult {
+  const { method = "nestedLoop", outerSide = "left", maxComparisons = MAX_COMPARISONS } = options;
+  const work = prepare(query, outerSide, maxComparisons);
+  const { outer, inner, steps } = work;
+  const [found, detail] = start(query, work, method, outerSide);
 
-  const noRow = (side: JoinSide): Row => side.table.columns.map(() => null);
-  const noInnerRow = noRow(inner);
-  const combine = (outerRow: Row, innerRow: Row): Row =>
-    outerSide === "left" ? [...outerRow, ...innerRow] : [...innerRow, ...outerRow];
-
-  // Conditions on the outer row alone are tested once per outer row, before
-  // the inner loop. The rest need both rows.
-  const outerStart = outerSide === "left" ? 0 : left.table.columns.length;
-  const outerEnd = outerStart + outer.table.columns.length;
-  const early: BoundCondition[] = [];
-  const perPair: BoundCondition[] = [];
-  for (const condition of [...parts(query.join.on), ...(query.where ? parts(query.where) : [])]) {
-    const outerOnly = columnsIn(condition).every((i) => i >= outerStart && i < outerEnd);
-    (outerOnly ? early : perPair).push(condition);
-  }
-  const allTrue = (conditions: BoundCondition[], row: Row) =>
-    conditions.every((condition) => evaluate(condition, row) === true);
-  const keepsOuter = (row: Row) => allTrue(early, combine(row, noInnerRow));
-
-  const steps: JoinStep[] = [];
-  let outerRowsKept = 0;
-  let comparisons = 0;
-  let stopped: JoinResult["stopped"] = null;
-
-  function* nestedLoop(): Generator<FoundPair> {
-    const innerInMemory = new Set<number>();
-    for (const outerPage of outer.table.pages) {
-      steps.push({ kind: "readOuterPage", page: outerPage.id });
-      for (const [outerSlot, outerRow] of outerPage.rows.entries()) {
-        const kept = keepsOuter(outerRow);
-        if (kept && comparisons === maxComparisons && inner.table.rowCount > 0) {
-          stopped = fullCost();
-          return;
-        }
-        steps.push({ kind: "pickOuterRow", page: outerPage.id, slot: outerSlot, kept });
-        if (!kept) continue;
-        outerRowsKept += 1;
-
-        for (const innerPage of inner.table.pages) {
-          if (!innerInMemory.has(innerPage.id)) {
-            innerInMemory.add(innerPage.id);
-            steps.push({ kind: "readInnerPage", page: innerPage.id });
-          }
-          for (const [slot, innerRow] of innerPage.rows.entries()) {
-            if (comparisons === maxComparisons) {
-              stopped = fullCost();
-              return;
-            }
-            comparisons += 1;
-            const row = combine(outerRow, innerRow);
-            const matched = allTrue(perPair, row);
-            steps.push({ kind: "compare", page: innerPage.id, slot, matched });
-            if (matched) {
-              yield {
-                outer: { page: outerPage.id, slot: outerSlot },
-                inner: { page: innerPage.id, slot },
-                row,
-              };
-            }
-          }
-        }
-      }
-    }
-  }
-
-  function fullCost() {
-    let outerRows = 0;
-    for (const page of outer.table.pages) outerRows += page.rows.filter(keepsOuter).length;
-    return { outerRows, comparisons: outerRows * inner.table.rowCount };
-  }
-
-  let found = nestedLoop();
+  let pairs = found;
   // Sorting only some of the matches would put the wrong rows first.
-  if (query.orderBy.length > 0) found = sort(found, query.orderBy, steps, () => stopped === null);
-  if (query.limit !== null) found = limit(found, query.limit);
+  if (query.orderBy.length > 0) {
+    pairs = sort(pairs, query.orderBy, steps, () => work.stopped === null);
+  }
+  if (query.limit !== null) pairs = limit(pairs, query.limit);
 
   const rows: Row[] = [];
-  for (const { outer, inner, row } of found) {
+  for (const { outer, inner, row } of pairs) {
     steps.push({ kind: "returnRow", outer, inner });
     rows.push(query.columns.map((column) => row[column.index]!));
   }
@@ -145,10 +75,98 @@ export function executeJoin(
     steps,
     outer,
     inner,
-    outerRowsKept,
-    comparisons,
-    stopped,
+    outerRowsKept: work.outerRowsKept,
+    comparisons: work.comparisons,
+    stopped: work.stopped,
+    detail,
   };
+}
+
+function start(
+  query: BoundQuery,
+  work: JoinWork,
+  method: JoinMethod,
+  outerSide: TableSide,
+): [Generator<FoundPair>, JoinResult["detail"]] {
+  if (method === "nestedLoop") return [nestedLoopJoin(work), { method }];
+
+  const key = findKey(query, outerSide);
+  if (!key) throw new Error(`A ${method} join needs two columns that must be equal`);
+  const keyNames = {
+    outer: work.outer.table.columns[key.outer]!.name,
+    inner: work.inner.table.columns[key.inner]!.name,
+  };
+  if (method === "hash") {
+    const buckets = createBuckets(work.inner.table.rowCount);
+    return [hashJoin(work, key, buckets), { method, buckets, keyNames }];
+  }
+  const sorted: SortedSides = { outer: [], inner: [] };
+  return [mergeJoin(work, key, sorted), { method, sorted, keyNames }];
+}
+
+/** Sorts the conditions by which table's row is needed to test them. */
+function prepare(query: BoundQuery, outerSide: TableSide, maxComparisons: number): JoinWork {
+  if (!query.join) throw new Error("This query has no JOIN");
+  const left: JoinSide = { table: query.table, name: query.name };
+  const right: JoinSide = { table: query.join.table, name: query.join.name };
+  const [outer, inner] = outerSide === "left" ? [left, right] : [right, left];
+
+  const nulls = (side: JoinSide): Row => side.table.columns.map(() => null);
+  const [noOuterRow, noInnerRow] = [nulls(outer), nulls(inner)];
+  const combine = (outerRow: Row, innerRow: Row): Row =>
+    outerSide === "left" ? [...outerRow, ...innerRow] : [...innerRow, ...outerRow];
+
+  const leftWidth = left.table.columns.length;
+  const outerOnly: BoundCondition[] = [];
+  const innerOnly: BoundCondition[] = [];
+  const both: BoundCondition[] = [];
+  for (const condition of conditionsOf(query)) {
+    const sides = columnsIn(condition).map((i) => (i < leftWidth ? "left" : "right"));
+    if (sides.every((side) => side === outerSide)) outerOnly.push(condition);
+    else if (sides.every((side) => side !== outerSide)) innerOnly.push(condition);
+    else both.push(condition);
+  }
+  const allTrue = (conditions: BoundCondition[], row: Row) =>
+    conditions.every((condition) => evaluate(condition, row) === true);
+  const afterOuter = [...innerOnly, ...both];
+
+  return {
+    outer,
+    inner,
+    keepsOuter: (row) => allTrue(outerOnly, combine(row, noInnerRow)),
+    keepsInner: (row) => allTrue(innerOnly, combine(noOuterRow, row)),
+    join(outerRow, innerRow) {
+      const row = combine(outerRow, innerRow);
+      return allTrue(afterOuter, row) ? row : null;
+    },
+    steps: [],
+    outerRowsKept: 0,
+    comparisons: 0,
+    maxComparisons,
+    stopped: null,
+  };
+}
+
+/** The first condition of the form `a.x = b.y`, with a column from each table. */
+function findKey(query: BoundQuery, outerSide: TableSide): JoinKey | null {
+  const leftWidth = query.table.columns.length;
+  for (const condition of query.join ? conditionsOf(query) : []) {
+    if (condition.kind !== "compare" || condition.operator !== "=") continue;
+    const { left: a, right: b } = condition;
+    if (a.kind !== "column" || b.kind !== "column") continue;
+    const first = Math.min(a.index, b.index);
+    const second = Math.max(a.index, b.index);
+    if (first >= leftWidth || second < leftWidth) continue; // Both from one table.
+    return outerSide === "left"
+      ? { outer: first, inner: second - leftWidth }
+      : { outer: second - leftWidth, inner: first };
+  }
+  return null;
+}
+
+/** An inner join treats ON and WHERE alike: a pair must meet all of both. */
+function conditionsOf(query: BoundQuery): BoundCondition[] {
+  return [query.join!.on, ...(query.where ? [query.where] : [])].flatMap(parts);
 }
 
 /** Splits `a AND b AND c`, since each part must be true on its own. */

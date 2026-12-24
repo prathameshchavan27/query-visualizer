@@ -2,7 +2,8 @@ import { expect, test } from "vitest";
 import { findIndexLookups } from "./access";
 import { bindQuery } from "./binder";
 import { executeQuery } from "./executor";
-import { executeJoin } from "./join";
+import { bucketFor } from "./hashJoin";
+import { executeJoin, joinMethods, type JoinMethod } from "./join";
 import { parseQuery } from "./parser";
 import { QueryError } from "./queryError";
 import { createSampleTables } from "./sampleData";
@@ -27,7 +28,7 @@ const sample = createSampleTables();
 
 const bind = (sql: string, tables: readonly Table[] = small) => bindQuery(parseQuery(sql), tables);
 const join = (sql: string, side?: "left" | "right", max?: number) =>
-  executeJoin(bind(sql), side, max);
+  executeJoin(bind(sql), { outerSide: side, maxComparisons: max });
 const JOIN = "FROM people p JOIN towns t ON p.town = t.town";
 
 test("each pair that meets the condition becomes one row", () => {
@@ -145,4 +146,113 @@ test.each([
     return;
   }
   throw new Error("Expected an error");
+});
+
+// Hash and merge joins must give the same rows as the nested loop.
+
+const inAnyOrder = (rows: readonly unknown[]) => rows.map((row) => JSON.stringify(row)).sort();
+
+test.each([
+  JOIN,
+  `${JOIN} WHERE p.id > 1 AND t.id < 8`,
+  "FROM people p JOIN towns t ON t.town = p.town AND p.id < t.id",
+  "FROM people p JOIN towns t ON 1 = 1 WHERE p.town = t.town",
+  "FROM people p JOIN people t ON p.town = t.town",
+  "FROM people p JOIN people t ON p.town = t.town AND p.id != t.id",
+  "FROM people p JOIN empty t ON p.id = t.id",
+  "FROM empty p JOIN people t ON p.id = t.id",
+])("all three methods agree, with either table outside: %s", (rest) => {
+  const query = bind(`SELECT * ${rest}`);
+  expect(joinMethods(query)).toEqual(["nestedLoop", "hash", "merge"]);
+  const expected = inAnyOrder(executeJoin(query).rows);
+  for (const outerSide of ["left", "right"] as const) {
+    const loop = executeJoin(query, { outerSide });
+    const hash = executeJoin(query, { outerSide, method: "hash" });
+    expect(hash.rows).toEqual(loop.rows); // Even the order is the same.
+    const merge = executeJoin(query, { outerSide, method: "merge" });
+    expect(inAnyOrder(merge.rows)).toEqual(expected);
+  }
+});
+
+test.each([
+  "p.id < t.id",
+  "p.town = t.town OR p.id = t.id",
+  "NOT p.id = t.id",
+  "p.id = 1 AND t.id = 7",
+])("ON %s has no pair of equal columns, so only a nested loop can run", (on) => {
+  const query = bind(`SELECT p.id FROM people p JOIN towns t ON ${on}`);
+  expect(joinMethods(query)).toEqual(["nestedLoop"]);
+  expect(() => executeJoin(query, { method: "hash" })).toThrow("must be equal");
+});
+
+test("the hash join files each inner row, then looks in one bucket per outer row", () => {
+  const result = executeJoin(bind(`SELECT name ${JOIN} WHERE p.id != 3`), { method: "hash" });
+  const goa = bucketFor("Goa", 8);
+  const pune = bucketFor("Pune", 8);
+  expect(goa).not.toBe(pune);
+  expect(result.steps.filter((step) => step.kind !== "returnRow")).toEqual([
+    { kind: "readInnerPage", page: 0 },
+    { kind: "hashInnerRow", page: 0, slot: 0, place: { bucket: goa, entry: 0 } },
+    { kind: "hashInnerRow", page: 0, slot: 1, place: { bucket: pune, entry: 0 } },
+    { kind: "hashInnerRow", page: 0, slot: 2, place: null }, // NULL town.
+    { kind: "startProbe" },
+    { kind: "readOuterPage", page: 0 },
+    { kind: "probeOuterRow", page: 0, slot: 0, bucket: pune },
+    { kind: "compareEntry", entry: 0, matched: true },
+    { kind: "probeOuterRow", page: 0, slot: 1, bucket: null }, // NULL town.
+    { kind: "probeOuterRow", page: 0, slot: 2, bucket: null }, // Fails WHERE.
+    { kind: "probeOuterRow", page: 0, slot: 3, bucket: pune },
+    { kind: "compareEntry", entry: 0, matched: true },
+  ]);
+});
+
+test("hashing spreads keys evenly over the buckets", () => {
+  for (const keyOf of [(i: number) => i, (i: number) => i * 64, (i: number) => `user${i}`]) {
+    const used = new Set(Array.from({ length: 4096 }, (_, i) => bucketFor(keyOf(i), 4096)));
+    // Throwing 4,096 balls at random into 4,096 bins fills about 63% of them.
+    expect(used.size).toBeGreaterThan(4096 * 0.55);
+  }
+});
+
+test("the merge join moves whichever side is behind", () => {
+  const result = executeJoin(bind("SELECT p.name FROM people p JOIN people q ON p.id = q.id WHERE q.id > 2"), { method: "merge" });
+  expect(result.rows).toEqual([["Carla"], ["Dev"]]);
+  const moves = result.steps.flatMap((step) =>
+    step.kind === "compareSorted" ? [[step.outer, step.inner, step.order]] : [],
+  );
+  expect(moves).toEqual([
+    [0, 0, -1], [1, 0, -1], [2, 0, 0], [2, 1, -1], [3, 0, 1], [3, 1, 0],
+  ]);
+});
+
+test.each<[JoinMethod, number]>([["nestedLoop", 500_000_000], ["hash", 100_000], ["merge", 130_000]])(
+  "every user with every order: a %s join needs at most %i comparisons",
+  (method, most) => {
+    const query = bind("SELECT o.id FROM users u JOIN orders o ON o.user_id = u.id", sample);
+    for (const outerSide of ["left", "right"] as const) {
+      const result = executeJoin(query, { method, outerSide });
+      if (method === "nestedLoop") {
+        expect(result.stopped?.comparisons).toBe(most);
+      } else {
+        expect(result.stopped).toBeNull();
+        expect(result.rows).toHaveLength(50_000);
+        expect(result.comparisons).toBeLessThanOrEqual(most);
+      }
+    }
+  },
+);
+
+test("many equal keys are slow for every method, and stop too", () => {
+  const query = bind("SELECT a.id FROM users a JOIN users b ON a.city = b.city", sample);
+  const perCity = new Map<unknown, number>();
+  for (const [, , , city] of sample[0]!.pages.flatMap((page) => page.rows)) {
+    perCity.set(city, (perCity.get(city) ?? 0) + 1);
+  }
+  const pairs = [...perCity.values()].reduce((sum, n) => sum + n * n, 0);
+  for (const method of ["hash", "merge"] as const) {
+    const { stopped, comparisons } = executeJoin(query, { method });
+    expect(comparisons).toBe(200_000);
+    expect(stopped!.outerRows).toBe(10_000);
+    expect(stopped!.comparisons).toBeGreaterThanOrEqual(pairs);
+  }
 });
