@@ -1,16 +1,16 @@
-// A B-tree index: a sorted copy of one column, stored in pages, where each
-// entry says which row it came from. Inner pages hold only signposts, so a
+// A B-tree index: a sorted copy of one or more columns, stored in pages, where
+// each entry says which row it came from. Inner pages hold only signposts, so a
 // search reads one page per level instead of the whole table.
 
 import type { Step } from "./executor";
 import type { RowId, Table } from "./storage";
-import { compareValues, PAGE_BYTES, rowBytes, type Value } from "./values";
+import { compareKeys, formatKey, PAGE_BYTES, rowBytes, type Key, type Row } from "./values";
 
 /** Bottom level: the keys in order, each with the row it belongs to. */
 export interface LeafPage {
   kind: "leaf";
   id: number;
-  keys: Value[];
+  keys: Key[];
   rowIds: RowId[];
   /** The leaf to the right, for matches that continue past this page. */
   next: number | null;
@@ -23,7 +23,7 @@ export interface LeafPage {
 export interface InnerPage {
   kind: "inner";
   id: number;
-  keys: Value[];
+  keys: Key[];
   children: number[];
 }
 
@@ -31,9 +31,10 @@ export type IndexPage = LeafPage | InnerPage;
 
 export interface Index {
   name: string;
-  columnName: string;
-  /** Position of the indexed column in the table's rows. */
-  column: number;
+  /** Order matters: rows are sorted by the first column, then the second... */
+  columnNames: readonly string[];
+  /** Positions of the indexed columns in the table's rows. */
+  columns: readonly number[];
   /** A promise that no key appears twice, so a search can stop at one match. */
   unique: boolean;
   pages: IndexPage[];
@@ -51,7 +52,7 @@ export type InsertStep =
       page: number;
       newPage: number;
       /** The key added to the page above, between the two halves. */
-      separator: Value;
+      separator: Key;
       parent: number;
       parentIsNew: boolean;
       parentTooFull: boolean;
@@ -60,28 +61,42 @@ export type InsertStep =
 // The last child of an inner page has a pointer but no key.
 const POINTER_BYTES = rowBytes([]);
 
-// A key and its pointer take the same space as a one-column row.
-const entryBytes = (key: Value) => rowBytes([key]);
+// A key and its pointer take the same space as a row with those columns.
+const entryBytes = (key: Key) => rowBytes(key);
+
+export const keyOf = (index: Pick<Index, "columns">, row: Row): Key =>
+  index.columns.map((column) => row[column]!);
 
 /** Builds an index from the rows already in the table, bottom level first. */
 export function createIndex(
   table: Table,
-  columnName: string,
+  columnNames: readonly string[],
   unique: boolean,
   pageBytes = PAGE_BYTES,
 ): Index {
-  const column = table.columns.findIndex((c) => c.name === columnName);
-  if (column === -1) throw new Error(`${table.name} has no column called ${columnName}`);
+  const name = indexName(table, columnNames);
+  if (columnNames.length === 0) throw new Error("An index needs at least one column");
+  if (new Set(columnNames).size < columnNames.length) {
+    throw new Error("A column can appear only once in an index");
+  }
+  if (table.indexes.some((index) => index.name === name)) {
+    throw new Error(`There is already an index on ${name}`);
+  }
+  const columns = columnNames.map((columnName) => {
+    const column = table.columns.findIndex((c) => c.name === columnName);
+    if (column === -1) throw new Error(`${table.name} has no column called ${columnName}`);
+    return column;
+  });
 
   const entries = table.pages.flatMap((page) =>
-    page.rows.map((row, slot) => ({ key: row[column]!, rowId: { page: page.id, slot } })),
+    page.rows.map((row, slot) => ({ key: keyOf({ columns }, row), rowId: { page: page.id, slot } })),
   );
   // Sorting keeps table order for equal keys, so their rows are read in order.
-  entries.sort((a, b) => compareValues(a.key, b.key));
+  entries.sort((a, b) => compareKeys(a.key, b.key));
   entries.forEach(({ key }, i) => {
     checkKeySize(key, pageBytes);
-    if (unique && i > 0 && key !== null && key === entries[i - 1]!.key) {
-      throw new Error(`${table.name}.${columnName} is not unique: ${key} appears twice`);
+    if (unique && i > 0 && !key.includes(null) && compareKeys(key, entries[i - 1]!.key) === 0) {
+      throw new Error(`${name} is not unique: ${formatKey(key)} appears twice`);
     }
   });
 
@@ -96,7 +111,7 @@ export function createIndex(
       rowIds: group.map((entry) => entry.rowId),
       next: i < leaves.length - 1 ? id + 1 : null,
     });
-    return { id, largest: group.at(-1)?.key ?? null };
+    return { id, largest: group.at(-1)?.key ?? [] };
   });
 
   while (level.length > 1) {
@@ -113,9 +128,9 @@ export function createIndex(
   }
 
   const index: Index = {
-    name: `${table.name}.${columnName}`,
-    columnName,
-    column,
+    name,
+    columnNames,
+    columns,
     unique,
     pages,
     root: level[0]!.id,
@@ -125,16 +140,22 @@ export function createIndex(
   return index;
 }
 
+function indexName(table: Table, columnNames: readonly string[]): string {
+  return columnNames.length === 1
+    ? `${table.name}.${columnNames[0]}`
+    : `${table.name}(${columnNames.join(", ")})`;
+}
+
 /** Splits items into groups that each fit on one page. */
 function fillPages<T>(
   items: readonly T[],
-  keyOf: (item: T) => Value,
+  keyFor: (item: T) => Key,
   pageBytes: number,
 ): T[][] {
   const groups: T[][] = [[]];
   let used = 0;
   for (const item of items) {
-    const bytes = entryBytes(keyOf(item));
+    const bytes = entryBytes(keyFor(item));
     if (used + bytes > pageBytes) {
       groups.push([]);
       used = 0;
@@ -146,16 +167,16 @@ function fillPages<T>(
 }
 
 /** Large keys would leave too few entries on a page for the tree to branch. */
-function checkKeySize(key: Value, pageBytes: number): void {
+function checkKeySize(key: Key, pageBytes: number): void {
   if (entryBytes(key) > pageBytes / 4) throw new Error("Key is too large to index");
 }
 
 /** Fails if the key cannot be added. Run it before changing the table. */
-export function checkNewKey(index: Index, key: Value): void {
+export function checkNewKey(index: Index, key: Key): void {
   checkKeySize(key, index.pageBytes);
-  if (!index.unique || key === null) return;
+  if (!index.unique || key.includes(null)) return;
   if (!searchIndex(index, key, []).next().done) {
-    throw new Error(`${index.name} must be unique, and ${key} is already there`);
+    throw new Error(`${index.name} must be unique, and ${formatKey(key)} is already there`);
   }
 }
 
@@ -166,7 +187,7 @@ export function checkNewKey(index: Index, key: Value): void {
  */
 export function insertKey(
   index: Index,
-  key: Value,
+  key: Key,
   rowId: RowId,
   onStep: (step: InsertStep) => void = () => {},
 ): void {
@@ -220,7 +241,7 @@ export function insertKey(
 }
 
 /** Moves the upper half of a page to a new page on its right. */
-function split(index: Index, page: IndexPage): { separator: Value; newPage: number } {
+function split(index: Index, page: IndexPage): { separator: Key; newPage: number } {
   const id = index.pages.length;
   const middle = halfway(page.keys);
 
@@ -241,14 +262,14 @@ function split(index: Index, page: IndexPage): { separator: Value; newPage: numb
 }
 
 /** How many keys fill the first half of the page's space. */
-function halfway(keys: readonly Value[]): number {
+function halfway(keys: readonly Key[]): number {
   const half = sumBytes(keys) / 2;
   let used = 0;
   const last = keys.findIndex((key) => (used += entryBytes(key)) >= half);
   return last + 1;
 }
 
-const sumBytes = (keys: readonly Value[]) =>
+const sumBytes = (keys: readonly Key[]) =>
   keys.reduce<number>((sum, key) => sum + entryBytes(key), 0);
 
 function isTooFull(index: Index, page: IndexPage): boolean {
@@ -256,8 +277,17 @@ function isTooFull(index: Index, page: IndexPage): boolean {
   return sumBytes(page.keys) + pointer > index.pageBytes;
 }
 
-/** Finds every row with this key, recording each index page it reads. */
-export function* searchIndex(index: Index, key: Value, steps: Step[]): Generator<RowId> {
+/**
+ * Finds every row with this key, recording each index page it reads. The key
+ * may cover only the first columns of the index: those rows are still next to
+ * each other. Rows matching only a later column are scattered, so it cannot
+ * start from the second column.
+ */
+export function* searchIndex(index: Index, key: Key, steps: Step[]): Generator<RowId> {
+  const oneAtMost = index.unique && key.length === index.columns.length;
+  const isMatch = (found: Key | undefined) =>
+    found !== undefined && compareKeys(found, key) === 0;
+
   let page = index.pages[index.root]!;
   while (page.kind === "inner") {
     const entry = firstAtLeast(page.keys, key);
@@ -268,12 +298,12 @@ export function* searchIndex(index: Index, key: Value, steps: Step[]): Generator
   let leaf: LeafPage | null = page;
   while (leaf) {
     let entry = firstAtLeast(leaf.keys, key);
-    const found = leaf.keys[entry] === key;
+    const found = isMatch(leaf.keys[entry]);
     steps.push({ kind: "readIndexPage", page: leaf.id, entry: found ? entry : null });
 
-    for (; leaf.keys[entry] === key; entry++) {
+    for (; isMatch(leaf.keys[entry]); entry++) {
       yield leaf.rowIds[entry]!;
-      if (index.unique) return;
+      if (oneAtMost) return;
     }
     // Only when matches reach the end of a leaf can the next one hold more.
     if (entry < leaf.keys.length || leaf.next === null) return;
@@ -285,21 +315,21 @@ export function* searchIndex(index: Index, key: Value, steps: Step[]): Generator
  * Binary search: the position of the first key that is not smaller than
  * `key`, or the number of keys if all are smaller.
  */
-function firstAtLeast(keys: readonly Value[], key: Value): number {
+function firstAtLeast(keys: readonly Key[], key: Key): number {
   let low = 0;
   let high = keys.length;
   while (low < high) {
     const middle = (low + high) >> 1;
-    if (compareValues(keys[middle]!, key) < 0) low = middle + 1;
+    if (compareKeys(keys[middle]!, key) < 0) low = middle + 1;
     else high = middle;
   }
   return low;
 }
 
 /** The position of the first key larger than `key`, or the number of keys. */
-function firstAbove(keys: readonly Value[], key: Value): number {
+function firstAbove(keys: readonly Key[], key: Key): number {
   let position = firstAtLeast(keys, key);
-  while (position < keys.length && keys[position] === key) position += 1;
+  while (position < keys.length && compareKeys(keys[position]!, key) === 0) position += 1;
   return position;
 }
 

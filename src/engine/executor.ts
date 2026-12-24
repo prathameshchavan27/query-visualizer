@@ -26,7 +26,7 @@ export interface QueryResult {
   rowsChecked: number;
 }
 
-/** Runs with a full scan, unless given an index lookup from `findIndexLookup`. */
+/** Runs with a full scan, unless given an index lookup from `findIndexLookups`. */
 export function executeQuery(
   query: BoundQuery,
   lookup: IndexLookup | null = null,
@@ -85,7 +85,8 @@ function* fullScan(
 
 /**
  * Lets the index say where the rows are, and reads only those table pages. It
- * still tests each row, because WHERE may contain other conditions.
+ * still tests each row, because WHERE may contain other conditions. Pages stay
+ * in memory once read, so coming back to one costs nothing.
  */
 function* indexScan(
   table: Table,
@@ -93,11 +94,11 @@ function* indexScan(
   where: BoundCondition | null,
   steps: Step[],
 ): Generator<FoundRow> {
-  let pageInMemory: number | null = null;
+  const inMemory = new Set<number>();
   for (const id of searchIndex(index, key, steps)) {
-    if (id.page !== pageInMemory) {
+    if (!inMemory.has(id.page)) {
       steps.push({ kind: "readPage", table: table.name, page: id.page });
-      pageInMemory = id.page;
+      inMemory.add(id.page);
     }
     const row = table.pages[id.page]!.rows[id.slot]!;
     const matched = where === null || evaluate(where, row) === true;

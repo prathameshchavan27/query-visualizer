@@ -2,6 +2,7 @@ import { useMemo, useState, type FormEvent } from "react";
 import {
   createIndex,
   createTable,
+  formatKey,
   indexLevels,
   insertRow,
   type Index,
@@ -31,7 +32,7 @@ interface Insert {
 function newLab(): Table {
   const table = createTable("lab", [{ name: "n", type: "integer" }]);
   for (const n of [10, 20, 30, 40]) insertRow(table, [n]);
-  createIndex(table, "n", true, PAGE_BYTES);
+  createIndex(table, ["n"], true, PAGE_BYTES);
   return table;
 }
 
@@ -153,7 +154,7 @@ function InsertPlayer({ insert: { key, frames } }: { insert: Insert }) {
         </button>
         <span className="note">Step {position} of {last}</span>
       </div>
-      <TreeDiagram index={index} active={active} tooFull={tooFullPage(step)} newKey={key} />
+      <TreeDiagram index={index} active={active} tooFull={tooFullPage(step)} newKey={String(key)} />
       <p aria-live="polite">{describe(frames[position]!, key)}</p>
     </>
   );
@@ -177,7 +178,7 @@ function describe({ index, step }: Frame, key: number): string {
       const limit = index.pages[step.page]!.keys[step.entry];
       return limit === undefined
         ? `${key} is larger than every key on this page, so follow "rest".`
-        : `${key} is less than ${limit}, so follow "≤ ${limit}".`;
+        : `${key} is less than ${formatKey(limit)}, so follow "≤ ${formatKey(limit)}".`;
     }
     case "addToLeaf":
       return step.tooFull
@@ -186,8 +187,8 @@ function describe({ index, step }: Frame, key: number): string {
     case "splitPage": {
       const isLeaf = index.pages[step.page]!.kind === "leaf";
       const start = isLeaf
-        ? `Split the page in two, and copied ${step.separator} up`
-        : `Split this page too, and moved ${step.separator} up`;
+        ? `Split the page in two, and copied ${formatKey(step.separator)} up`
+        : `Split this page too, and moved ${formatKey(step.separator)} up`;
       if (step.parentIsNew) {
         return `${start} into a new root. The tree is now one level taller.`;
       }

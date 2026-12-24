@@ -1,14 +1,21 @@
 import { expect, test } from "vitest";
-import { createIndex, indexLevels, searchIndex, type Index, type InsertStep } from "./btree";
+import {
+  createIndex,
+  indexLevels,
+  keyOf,
+  searchIndex,
+  type Index,
+  type InsertStep,
+} from "./btree";
 import { createSampleTables } from "./sampleData";
 import { createTable, insertRow, type Table } from "./storage";
-import { compareValues, rowBytes, type Value } from "./values";
+import { compareKeys, rowBytes, type Key, type Value } from "./values";
 
 const SMALL_PAGE = 64; // Room for four integers.
 
 function emptyTable(unique: boolean, type: "integer" | "text" = "integer", pageBytes = SMALL_PAGE) {
   const table = createTable("t", [{ name: "v", type }]);
-  return { table, index: createIndex(table, "v", unique, pageBytes) };
+  return { table, index: createIndex(table, ["v"], unique, pageBytes) };
 }
 
 /** Checks every rule that makes a B-tree work. */
@@ -19,14 +26,14 @@ function checkTree(table: Table, index: Index) {
   expect(reached.length).toBe(index.pages.length);
 
   // Every page fits, is sorted, and stays within the limits set above it.
-  const visit = (id: number, above: Value | undefined, limit: Value | undefined) => {
+  const visit = (id: number, above: Key | undefined, limit: Key | undefined) => {
     const page = index.pages[id]!;
-    const used = page.keys.reduce<number>((sum, key) => sum + rowBytes([key]), 0);
+    const used = page.keys.reduce<number>((sum, key) => sum + rowBytes(key), 0);
     expect(used + (page.kind === "inner" ? 8 : 0)).toBeLessThanOrEqual(index.pageBytes);
     page.keys.forEach((key, i) => {
-      if (i > 0) expect(compareValues(page.keys[i - 1]!, key)).toBeLessThanOrEqual(0);
-      if (above !== undefined) expect(compareValues(above, key)).toBeLessThanOrEqual(0);
-      if (limit !== undefined) expect(compareValues(key, limit)).toBeLessThanOrEqual(0);
+      if (i > 0) expect(compareKeys(page.keys[i - 1]!, key)).toBeLessThanOrEqual(0);
+      if (above !== undefined) expect(compareKeys(above, key)).toBeLessThanOrEqual(0);
+      if (limit !== undefined) expect(compareKeys(key, limit)).toBeLessThanOrEqual(0);
     });
     if (page.kind === "inner") {
       expect(page.children).toHaveLength(page.keys.length + 1);
@@ -48,14 +55,14 @@ function checkTree(table: Table, index: Index) {
   // The index holds exactly the table's rows, with equal keys in table order.
   const expected = table.pages
     .flatMap((page) =>
-      page.rows.map((row, slot) => ({ key: row[index.column]!, rowId: { page: page.id, slot } })),
+      page.rows.map((row, slot) => ({ key: keyOf(index, row), rowId: { page: page.id, slot } })),
     )
-    .sort((a, b) => compareValues(a.key, b.key));
+    .sort((a, b) => compareKeys(a.key, b.key));
   expect(entries).toEqual(expected);
 }
 
 function findAll(index: Index, key: Value) {
-  return [...searchIndex(index, key, [])];
+  return [...searchIndex(index, [key], [])];
 }
 
 /** The numbers 0 to n-1 in a scrambled but repeatable order. */
@@ -99,7 +106,7 @@ test("text keys of very different lengths split correctly", () => {
 test("inserting into an index built from existing rows", () => {
   const table = createTable("t", [{ name: "v", type: "integer" }]);
   for (const n of scrambled(100)) insertRow(table, [n * 10]);
-  const index = createIndex(table, "v", true, SMALL_PAGE);
+  const index = createIndex(table, ["v"], true, SMALL_PAGE);
   checkTree(table, index);
   for (const n of scrambled(100)) insertRow(table, [n * 10 + 5]);
   checkTree(table, index);
@@ -115,11 +122,11 @@ test("a full leaf splits, and a new root joins the halves", () => {
   expect(steps).toEqual([
     { kind: "addToLeaf", page: 0, tooFull: true },
     {
-      kind: "splitPage", page: 0, newPage: 1, separator: 25,
+      kind: "splitPage", page: 0, newPage: 1, separator: [25],
       parent: 2, parentIsNew: true, parentTooFull: false,
     },
   ]);
-  expect(index.pages.map((page) => page.keys)).toEqual([[10, 20, 25], [30, 40], [25]]);
+  expect(index.pages.map((page) => page.keys)).toEqual([[[10], [20], [25]], [[30], [40]], [[25]]]);
 
   steps.length = 0;
   insertRow(table, [50], (step) => steps.push(step));
@@ -135,7 +142,7 @@ test("a rejected row changes nothing", () => {
   const before = structuredClone(table);
   expect(() => insertRow(table, [1])).toThrow("t.v must be unique, and 1 is already there");
   expect(table).toEqual(before);
-  expect(index.pages[0]!.keys).toEqual([1]);
+  expect(index.pages[0]!.keys).toEqual([[1]]);
 });
 
 test("a new user can be added to the sample table and found", () => {
@@ -144,4 +151,14 @@ test("a new user can be added to the sample table and found", () => {
   const [rowId] = findAll(users.indexes[0]!, 10_001);
   expect(users.pages[rowId!.page]!.rows[rowId!.slot]![1]).toBe("Mira Das");
   checkTree(users, users.indexes[0]!);
+});
+
+test("a composite index stays correct after every insert", () => {
+  const table = createTable("t", [{ name: "a", type: "text" }, { name: "b", type: "integer" }]);
+  const index = createIndex(table, ["b", "a"], false, 120);
+  for (const n of scrambled(300)) {
+    insertRow(table, [n % 10 === 0 ? null : `k${n % 13}`, n % 7]);
+    checkTree(table, index);
+  }
+  expect(indexLevels(index).length).toBeGreaterThan(2);
 });

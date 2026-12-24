@@ -3,7 +3,7 @@ import {
   bindQuery,
   createSampleTables,
   executeQuery,
-  findIndexLookup,
+  findIndexLookups,
   parseQuery,
   type Step,
 } from "../engine";
@@ -84,7 +84,7 @@ test("the final totals agree with the engine", () => {
 
 test("an index search is followed down to the row", () => {
   const query = bindQuery(parseQuery("SELECT name FROM users WHERE id = 6250"), createSampleTables());
-  const { steps } = executeQuery(query, findIndexLookup(query));
+  const { steps } = executeQuery(query, findIndexLookups(query)[0]);
   expect(steps.map((step) => step.kind)).toEqual([
     "readIndexPage", "readIndexPage", "readPage", "checkRow", "returnRow",
   ]);
@@ -94,4 +94,11 @@ test("an index search is followed down to the row", () => {
   expect(atLeaf).toMatchObject({ indexPage: steps[1], page: null });
   expect(nextPagePosition(steps, 0)).toBe(1);
   expect(playbackAt(steps, steps.length)).toMatchObject({ page: 100, rowsReturned: 1 });
+});
+
+test("returning to a page in memory shows its earlier checks", () => {
+  const run = [readPage(0), checkRow(0, 5, true), readPage(1), checkRow(1, 0, true), checkRow(0, 2, false)];
+  const playback = playbackAt(run, run.length);
+  expect(playback).toMatchObject({ page: 0, slot: 2, rowsChecked: 3 });
+  expect([playback.checked[2], playback.checked[5]]).toEqual([false, true]);
 });

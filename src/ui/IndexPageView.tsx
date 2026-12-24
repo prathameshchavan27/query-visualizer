@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import type { Column, Index, IndexPage, Row } from "../engine";
+import { formatKey, type Column, type Index, type IndexPage, type Row } from "../engine";
 import { RowsTable } from "./RowsTable";
 
 interface Props {
@@ -32,24 +32,27 @@ export function IndexPageView({ index, pageId, highlighted, onFollow }: Props) {
 }
 
 function toTable(index: Index, page: IndexPage): { columns: Column[]; rows: Row[] } {
-  const name = index.columnName;
   if (page.kind === "leaf") {
+    const isText = (i: number) => page.keys.some((key) => typeof key[i] === "string");
     return {
       columns: [
-        { name, type: typeof page.keys[0] === "string" ? "text" : "integer" },
+        ...index.columnNames.map((name, i): Column => ({
+          name,
+          type: isText(i) ? "text" : "integer",
+        })),
         { name: "table page", type: "integer" },
         { name: "row", type: "integer" },
       ],
-      rows: page.rowIds.map((rowId, i) => [page.keys[i]!, rowId.page, rowId.slot + 1]),
+      rows: page.rowIds.map((rowId, i) => [...page.keys[i]!, rowId.page, rowId.slot + 1]),
     };
   }
   return {
     columns: [
-      { name, type: "text" },
+      { name: index.columnNames.join(", "), type: "text" },
       { name: "go to index page", type: "integer" },
     ],
     rows: page.children.map((child, i) => [
-      i < page.keys.length ? `up to ${page.keys[i]}` : "anything larger",
+      i < page.keys.length ? `up to ${formatKey(page.keys[i]!)}` : "anything larger",
       child,
     ]),
   };

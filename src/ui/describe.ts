@@ -1,6 +1,6 @@
 // The sentences shown during a run, one per step.
 
-import type { QueryResult, Step, Table } from "../engine";
+import { formatKey, type QueryResult, type Step, type Table } from "../engine";
 import type { Playback } from "./playback";
 
 const count = (n: number, noun: string) =>
@@ -30,14 +30,16 @@ function describeIndexPage(
   { lookup }: QueryResult,
   foundSome: boolean,
 ): string {
-  const { index, key } = lookup!;
+  const { index } = lookup!;
+  const key = formatKey(lookup!.key);
+  const oneAtMost = index.unique && lookup!.key.length === index.columns.length;
   const page = index.pages[id]!;
   const where = id === index.root ? "the root" : `index page ${id}`;
 
   if (page.kind === "inner") {
     const next = `so go to index page ${page.children[entry!]}`;
     return entry! < page.keys.length
-      ? `Read ${where}: ${key} is no larger than ${page.keys[entry!]}, ${next}.`
+      ? `Read ${where}: ${key} falls under "up to ${formatKey(page.keys[entry!]!)}", ${next}.`
       : `Read ${where}: ${key} is larger than every key here, ${next}.`;
   }
   if (foundSome) {
@@ -46,7 +48,7 @@ function describeIndexPage(
       : `Read ${where}: more entries for ${key}.`;
   }
   if (entry === null) return `Read ${where}: ${key} is not here, so it is not in the table.`;
-  if (!index.unique) {
+  if (!oneAtMost) {
     return `Read ${where}: the entries for ${key} start here. Each one points to a row.`;
   }
   const row = page.rowIds[entry]!;

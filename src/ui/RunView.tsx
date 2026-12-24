@@ -43,7 +43,7 @@ export function RunView({ table, result, onClose }: Props) {
   // While sorted rows are returned, no page is being read, so show none.
   const beingRead = now.page !== null && {
     page: now.page,
-    slot: now.checked.length > 0 ? now.checked.length - 1 : undefined,
+    slot: now.slot ?? undefined,
     checked: now.checked,
   };
   const shown = finished

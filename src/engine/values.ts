@@ -19,6 +19,22 @@ export function rowBytes(row: Row): number {
   return bytes;
 }
 
+/** The values an index is sorted by: one for each of its columns. */
+export type Key = readonly Value[];
+
+/** Compares column by column, so later columns only matter in a tie. */
+export function compareKeys(a: Key, b: Key): number {
+  for (let i = 0; i < a.length && i < b.length; i++) {
+    const order = compareValues(a[i]!, b[i]!);
+    if (order !== 0) return order;
+  }
+  return 0;
+}
+
+export function formatKey(key: Key): string {
+  return key.map((value) => value ?? "NULL").join(", ");
+}
+
 /** Sort order for values. NULL comes before everything else, as in SQLite. */
 export function compareValues(a: Value, b: Value): number {
   if (a === b) return 0;

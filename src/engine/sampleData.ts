@@ -43,10 +43,10 @@ export function createSampleTables(): Table[] {
     insertRow(orders, [id, between(1, USER_COUNT), between(50, 5000), pick(STATUSES)]);
   }
 
-  createIndex(users, "id", true);
-  createIndex(users, "city", false);
-  createIndex(orders, "id", true);
-  createIndex(orders, "user_id", false);
+  createIndex(users, ["id"], true);
+  createIndex(users, ["city"], false);
+  createIndex(orders, ["id"], true);
+  createIndex(orders, ["user_id"], false);
   return [users, orders];
 }
 
