@@ -1,6 +1,7 @@
 // Joins two tables, using one of three methods.
 
 import type { BoundCondition, BoundQuery } from "./binder";
+import { columnsIn, conditionsOf } from "./conditions";
 import { evaluate, limit, sort } from "./executor";
 import { createBuckets, hashJoin, type Bucket } from "./hashJoin";
 import type { FoundPair, JoinKey, JoinSide, JoinStep, JoinWork } from "./joinWork";
@@ -182,32 +183,4 @@ function findKey(query: BoundQuery, outerSide: TableSide): JoinKey | null {
       : { outer: second - leftWidth, inner: first };
   }
   return null;
-}
-
-/** An inner join treats ON and WHERE alike: a pair must meet all of both. */
-function conditionsOf(query: BoundQuery): BoundCondition[] {
-  return [query.join!.on, ...(query.where ? [query.where] : [])].flatMap(parts);
-}
-
-/** Splits `a AND b AND c`, since each part must be true on its own. */
-function parts(condition: BoundCondition): BoundCondition[] {
-  return condition.kind === "and"
-    ? [...parts(condition.left), ...parts(condition.right)]
-    : [condition];
-}
-
-function columnsIn(condition: BoundCondition): number[] {
-  switch (condition.kind) {
-    case "compare":
-      return [condition.left, condition.right].flatMap((side) =>
-        side.kind === "column" ? [side.index] : [],
-      );
-    case "isNull":
-      return condition.operand.kind === "column" ? [condition.operand.index] : [];
-    case "not":
-      return columnsIn(condition.condition);
-    case "and":
-    case "or":
-      return [...columnsIn(condition.left), ...columnsIn(condition.right)];
-  }
 }
