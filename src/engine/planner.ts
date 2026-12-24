@@ -45,10 +45,8 @@ export function planQuery(
   statisticsOf: (table: Table) => TableStatistics,
 ): PlanOption[] {
   const { matching } = estimateRows(query, statisticsOf);
-  // LIMIT can stop the work early, unless every match must be sorted first.
   const sorts = query.orderBy.length > 0;
-  const part =
-    query.limit === null || sorts || matching <= query.limit ? 1 : query.limit / matching;
+  const part = partNeeded(query, matching);
 
   const options = query.join
     ? joinPlans(query, statisticsOf, part)
@@ -60,6 +58,14 @@ export function planQuery(
       return { plan, ...total, cost: costOf(total) };
     })
     .sort((a, b) => a.cost - b.cost);
+}
+
+/**
+ * How much of the work is expected to be done, from 0 to 1. LIMIT can stop it
+ * early, unless every match must be sorted first.
+ */
+export function partNeeded({ limit, orderBy }: BoundQuery, matching: number): number {
+  return limit === null || orderBy.length > 0 || matching <= limit ? 1 : limit / matching;
 }
 
 type Option = [Plan, Work];
@@ -100,23 +106,9 @@ function joinPlans(
   statisticsOf: (table: Table) => TableStatistics,
   part: number,
 ): Option[] {
-  const [left, right] = [query.table, query.join!.table];
-  const columns = [left, right].flatMap((table) => statisticsOf(table).columns);
-  const leftWidth = left.columns.length;
-
-  // Rows left in each table after the conditions on that table alone.
-  const kept = (side: TableSide) => {
-    const table = side === "left" ? left : right;
-    const own = conditionsOf(query).filter((condition) => {
-      const used = columnsIn(condition);
-      return used.length > 0 && used.every((i) => i < leftWidth === (side === "left"));
-    });
-    return table.rowCount * shareOfAll(own, columns);
-  };
-  const sides = {
-    left: { table: left, kept: kept("left") },
-    right: { table: right, kept: kept("right") },
-  };
+  const sides = joinSides(query, statisticsOf);
+  const columns = [sides.left, sides.right].flatMap(({ table }) => statisticsOf(table).columns);
+  const leftWidth = query.table.columns.length;
 
   const key = findKey(query, "left");
   const sameKey = key
@@ -142,9 +134,30 @@ function joinPlans(
   );
 }
 
-interface Side {
+export interface Side {
   table: Table;
+  name: string;
+  /** Conditions on this table alone. */
+  conditions: BoundCondition[];
+  /** Rows expected to meet them. */
   kept: number;
+}
+
+export function joinSides(
+  query: BoundQuery,
+  statisticsOf: (table: Table) => TableStatistics,
+): Record<TableSide, Side> {
+  const join = query.join!;
+  const columns = [query.table, join.table].flatMap((table) => statisticsOf(table).columns);
+  const leftWidth = query.table.columns.length;
+  const side = ({ table, name }: { table: Table; name: string }, isLeft: boolean): Side => {
+    const conditions = conditionsOf(query).filter((condition) => {
+      const used = columnsIn(condition);
+      return used.length > 0 && used.every((i) => i < leftWidth === isLeft);
+    });
+    return { table, name, conditions, kept: table.rowCount * shareOfAll(conditions, columns) };
+  };
+  return { left: side(query, true), right: side(join, false) };
 }
 
 function joinWork(

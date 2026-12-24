@@ -3,6 +3,7 @@ import {
   bindQuery,
   collectStatistics,
   costOf,
+  countRows,
   createSampleTables,
   estimateRows,
   executeQuery,
@@ -11,6 +12,7 @@ import {
   measureWork,
   parseQuery,
   planQuery,
+  planTree,
   QueryError,
   runPlan,
   stages,
@@ -18,6 +20,7 @@ import {
   type IndexLookup,
   type JoinResult,
   type PlanOption,
+  type PlanRun,
   type Query,
   type QueryResult,
   type Table,
@@ -27,6 +30,7 @@ import { EstimatePanel } from "./EstimatePanel";
 import { JoinView } from "./JoinView";
 import { planId, planName } from "./planNames";
 import { PlanPanel } from "./PlanPanel";
+import { PlanTree } from "./PlanTree";
 import { QueryStructure } from "./QueryStructure";
 import { RaceView } from "./RaceView";
 import { RunView } from "./RunView";
@@ -70,16 +74,18 @@ function rowsReturned(run: Run): number | null {
   }
 }
 
-/** Null for a race, which runs two plans, and for a run that stopped early. */
-function actualCost(run: Run): number | null {
-  if (run.kind === "race" || (run.kind === "join" && run.result.stopped)) return null;
-  return costOf(
-    measureWork(
-      run.kind === "join"
-        ? { kind: "join", result: run.result }
-        : { kind: "scan", result: run.result },
-    ),
-  );
+/** The run as the planner sees it. Null for a race, which runs two plans. */
+function toPlanRun(run: Run | null): PlanRun | null {
+  if (!run || run.kind === "race") return null;
+  return run.kind === "join"
+    ? { kind: "join", result: run.result }
+    : { kind: "scan", result: run.result };
+}
+
+/** Null if the run stopped early, because its cost would mean nothing. */
+function actualCost(run: PlanRun): number | null {
+  if (run.kind === "join" && run.result.stopped) return null;
+  return costOf(measureWork(run));
 }
 
 /** The plan with this id if it fits the query, or else the cheapest. */
@@ -166,6 +172,11 @@ export function App() {
     lastRun?.sql === sql &&
     (lastRun.kind === "race" || (selected && lastRun.planId === planId(selected.plan)));
   const current = upToDate ? lastRun : null;
+  const planRun = useMemo(() => toPlanRun(current), [current]);
+  const actual = useMemo(
+    () => planRun && { cost: actualCost(planRun), counts: countRows(planRun) },
+    [planRun],
+  );
   const estimate = useMemo(() => bound && estimateRows(bound, statisticsOf), [bound]);
   const wrongOrder = bound ? findIndexInWrongOrder(bound) : null;
   const close = () => setLastRun(undefined);
@@ -264,12 +275,19 @@ export function App() {
             <EstimatePanel query={bound} estimate={estimate} actual={current && rowsReturned(current)} />
           )}
           {bound && selected && (
-            <PlanPanel
-              query={bound}
-              options={options}
-              selected={selected}
-              actualCost={current && actualCost(current)}
-            />
+            <>
+              <PlanPanel
+                query={bound}
+                options={options}
+                selected={selected}
+                actualCost={actual && actual.cost}
+              />
+              <PlanTree
+                query={bound}
+                tree={planTree(bound, selected.plan, statisticsOf)}
+                counts={actual && actual.counts}
+              />
+            </>
           )}
 
           {query && (

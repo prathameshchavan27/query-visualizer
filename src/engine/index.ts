@@ -47,7 +47,9 @@ export {
   runPlan,
   type Plan,
   type PlanOption,
+  type PlanRun,
 } from "./planner";
+export { countRows, planTree, type PlanNode, type RowCount } from "./planTree";
 export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";
 export { createSampleTables } from "./sampleData";
