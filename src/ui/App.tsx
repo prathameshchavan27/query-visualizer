@@ -9,14 +9,22 @@ import {
   type BoundQuery,
   type Query,
   type QueryResult,
+  type Table,
 } from "../engine";
 import { ErrorMessage } from "./ErrorMessage";
 import { QueryStructure } from "./QueryStructure";
-import { ResultView } from "./ResultView";
+import { RunView } from "./RunView";
 import { StorageView } from "./StorageView";
 
 const EXAMPLE = "SELECT name, city\nFROM users\nWHERE city = 'Pune';";
 const tables = createSampleTables();
+
+interface Run {
+  id: number;
+  sql: string;
+  table: Table;
+  result: QueryResult;
+}
 
 interface Check {
   query?: Query;
@@ -39,8 +47,14 @@ function checkSql(sql: string): Check {
 
 export function App() {
   const [sql, setSql] = useState(EXAMPLE);
-  const [lastRun, setLastRun] = useState<{ sql: string; result: QueryResult }>();
+  const [lastRun, setLastRun] = useState<Run>();
   const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
+
+  function run() {
+    if (!bound) return;
+    const id = (lastRun?.id ?? 0) + 1;
+    setLastRun({ id, sql, table: bound.table, result: executeQuery(bound) });
+  }
 
   return (
     <main>
@@ -69,12 +83,7 @@ export function App() {
             spellCheck={false}
             rows={6}
           />
-          <button
-            disabled={!bound}
-            onClick={() => bound && setLastRun({ sql, result: executeQuery(bound) })}
-          >
-            Run query
-          </button>
+          <button disabled={!bound} onClick={run}>Run query</button>
           {error && <ErrorMessage sql={sql} error={error} />}
           {query && (
             <>
@@ -84,9 +93,17 @@ export function App() {
           )}
         </section>
         <div className="output">
-          {/* A result is hidden once the query no longer matches it. */}
-          {lastRun?.sql === sql && <ResultView result={lastRun.result} />}
-          <StorageView tables={tables} />
+          {/* A run is hidden once the query no longer matches it. */}
+          {lastRun?.sql === sql ? (
+            <RunView
+              key={lastRun.id}
+              table={lastRun.table}
+              result={lastRun.result}
+              onClose={() => setLastRun(undefined)}
+            />
+          ) : (
+            <StorageView tables={tables} />
+          )}
         </div>
       </div>
     </main>

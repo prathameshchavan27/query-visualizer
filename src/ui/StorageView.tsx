@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PAGE_BYTES, type Table } from "../engine";
+import { PageMap } from "./PageMap";
 import { RowsTable } from "./RowsTable";
 
 export function StorageView({ tables }: { tables: readonly Table[] }) {
@@ -37,16 +38,11 @@ export function StorageView({ tables }: { tables: readonly Table[] }) {
       </p>
 
       {/* Mouse shortcut only: the slider below does the same by keyboard. */}
-      <div className="page-map" aria-hidden="true">
-        {table.pages.map((p) => (
-          <span
-            key={p.id}
-            className={p.id === pageId ? "selected" : undefined}
-            title={`Page ${p.id}`}
-            onClick={() => setPageId(p.id)}
-          />
-        ))}
-      </div>
+      <PageMap
+        count={table.pages.length}
+        classOf={(id) => (id === pageId ? "current" : undefined)}
+        onSelect={setPageId}
+      />
 
       <label className="page-slider">
         Page {pageId}
