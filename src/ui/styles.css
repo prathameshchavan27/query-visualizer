@@ -128,6 +128,18 @@ h3 { margin: 0; font-size: 0.95rem; }
 .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .shares { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 .shares li { display: grid; grid-template-columns: 7.5em 1fr 9.5em; gap: 10px; align-items: center; }
+.plan-tree, .plan-tree ul { margin: 0; padding: 0; list-style: none; }
+.plan-tree ul { margin-left: 14px; border-left: 2px solid var(--line); }
+.plan-tree ul > li { position: relative; padding: 10px 0 0 16px; }
+/* The short line from the side line to each box. */
+.plan-tree ul > li::before { content: ""; position: absolute; top: 30px; left: 0; width: 16px; border-top: 2px solid var(--line); }
+/* The side line stops at the last box. */
+.plan-tree ul > li:last-child::after { content: ""; position: absolute; top: 32px; bottom: 0; left: -2px; width: 2px; background: var(--bg); }
+.plan-step { display: grid; gap: 3px; padding: 10px 12px; font-size: 0.9rem; background: var(--panel); border: 1px solid var(--line); }
+.plan-step code { font: 0.85rem/1.4 ui-monospace, Menlo, monospace; overflow-wrap: anywhere; }
+.plan-step span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.plan-step em { font-style: normal; font-weight: 600; color: var(--error); }
+.plan-step.missed { border-color: var(--error); }
 .plans { max-height: none; }
 .plans small { display: block; margin-top: 2px; color: var(--muted); }
 td.wrap { white-space: normal; overflow-wrap: anywhere; }

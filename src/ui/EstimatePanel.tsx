@@ -1,4 +1,5 @@
 import type { BoundQuery, Estimate } from "../engine";
+import { columnNames } from "./describePlan";
 import { formatCondition } from "./formatCondition";
 import { formatRows, formatShare } from "./formatEstimate";
 
@@ -13,9 +14,7 @@ interface Props {
 export function EstimatePanel({ query, estimate, actual }: Props) {
   const { candidates, parts, returned } = estimate;
   const { join } = query;
-  const names = join
-    ? [query, join].flatMap(({ table, name }) => table.columns.map((c) => `${name}.${c.name}`))
-    : query.table.columns.map((column) => column.name);
+  const names = columnNames(query);
 
   let left = candidates;
   return (
