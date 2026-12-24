@@ -22,7 +22,13 @@ export {
   type IndexPage,
   type InsertStep,
 } from "./btree";
-export { bindQuery, type BoundQuery } from "./binder";
+export {
+  bindQuery,
+  type BoundCondition,
+  type BoundOperand,
+  type BoundQuery,
+} from "./binder";
+export { estimateRows, type Estimate } from "./estimate";
 export { executeQuery, type QueryResult, type Step } from "./executor";
 export {
   executeJoin,
@@ -36,6 +42,11 @@ export { parseQuery } from "./parser";
 export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";
 export { createSampleTables } from "./sampleData";
+export {
+  collectStatistics,
+  type ColumnStatistics,
+  type TableStatistics,
+} from "./statistics";
 export {
   createTable,
   insertRow,

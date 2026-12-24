@@ -1,7 +1,9 @@
 import { useMemo, useState } from "react";
 import {
   bindQuery,
+  collectStatistics,
   createSampleTables,
+  estimateRows,
   executeJoin,
   executeQuery,
   findIndexInWrongOrder,
@@ -20,6 +22,7 @@ import {
   type TableSide,
 } from "../engine";
 import { ErrorMessage } from "./ErrorMessage";
+import { EstimatePanel } from "./EstimatePanel";
 import { JoinView } from "./JoinView";
 import { QueryStructure } from "./QueryStructure";
 import { RaceView } from "./RaceView";
@@ -41,6 +44,9 @@ const JOINS = [
   { name: "Every order", sql: "SELECT users.name, orders.amount\nFROM users\nJOIN orders ON orders.user_id = users.id" },
 ];
 const tables = createSampleTables();
+// The tables never change, so their statistics are never out of date.
+const statistics = new Map(tables.map((table) => [table, collectStatistics(table)]));
+const statisticsOf = (table: Table) => statistics.get(table)!;
 const builtInIndexes = new Set(tables.flatMap((table) => table.indexes));
 
 /** The choice in the "Find rows with" list, other than an index name. */
@@ -65,6 +71,15 @@ type Run = { id: number; sql: string } & (
   | { kind: "join"; joinMethod: JoinMethod; outerSide: TableSide; result: JoinResult }
   | { kind: "race"; table: Table; indexRun: QueryResult; scanRun: QueryResult }
 );
+
+/** Null if the run stopped before it had found every row. */
+function rowsReturned(run: Run): number | null {
+  switch (run.kind) {
+    case "single": return run.result.rows.length;
+    case "race": return run.scanRun.rows.length;
+    case "join": return run.result.stopped ? null : run.result.rows.length;
+  }
+}
 
 interface Check {
   query?: Query;
@@ -150,6 +165,7 @@ export function App() {
         ? lastRun.joinMethod === joinMethod && lastRun.outerSide === outerSide
         : lastRun.method === method));
   const current = upToDate ? lastRun : null;
+  const estimate = useMemo(() => bound && estimateRows(bound, statisticsOf), [bound]);
   const wrongOrder = bound ? findIndexInWrongOrder(bound) : null;
   const close = () => setLastRun(undefined);
 
@@ -257,6 +273,10 @@ export function App() {
           )}
           {error && <ErrorMessage sql={sql} error={error} />}
 
+          {bound && estimate && (
+            <EstimatePanel query={bound} estimate={estimate} actual={current && rowsReturned(current)} />
+          )}
+
           <h2>Joins to try</h2>
           <div className="examples">
             {JOINS.map(({ name, sql }) => (
@@ -310,6 +330,7 @@ export function App() {
           {!current && (
             <StorageView
               tables={tables}
+              statisticsOf={statisticsOf}
               isRemovable={(index) => !builtInIndexes.has(index)}
               onIndexesChanged={() => setIndexChanges((n) => n + 1)}
             />
