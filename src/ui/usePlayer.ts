@@ -4,6 +4,9 @@ import { useEffect, useRef, useState } from "react";
 // when the user comes back.
 const MAX_FRAME_SECONDS = 0.1;
 
+/** The choices in the Speed list. Each view decides how fast they are. */
+export type Speed = "slow" | "normal" | "fast";
+
 /** Moves a position from 0 to `total`, at `rate` steps per second. */
 export function usePlayer(total: number, rate: number) {
   const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;

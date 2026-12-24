@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { JoinResult } from "../engine";
 import { Counter } from "./Counter";
 import { describeJoin, describeJoinEnd } from "./describeJoin";
@@ -7,7 +7,7 @@ import { JoinLane } from "./JoinLane";
 import { joinPlaybackAt, nextPhase, nextRow } from "./joinPlayback";
 import { ResultView } from "./ResultView";
 import { SortedLane } from "./SortedLane";
-import { usePlayer } from "./usePlayer";
+import { usePlayer, type Speed } from "./usePlayer";
 import { useScrollToOnPhone } from "./useScrollToOnPhone";
 
 // A long join plays in a fixed time. A short one plays slowly enough to read.
@@ -16,19 +16,19 @@ const SPEEDS = {
   normal: { label: "Normal", seconds: 20, slowest: 3 },
   fast: { label: "Fast", seconds: 6, slowest: 12 },
 };
-type Speed = keyof typeof SPEEDS;
 
 const TITLES = { nestedLoop: "Nested loop join", hash: "Hash join", merge: "Merge join" };
 
 interface Props {
   result: JoinResult;
+  speed: Speed;
+  onSpeedChange: (speed: Speed) => void;
   onClose: () => void;
 }
 
 /** Replays a join, with one lane for each table. */
-export function JoinView({ result, onClose }: Props) {
+export function JoinView({ result, speed, onSpeedChange, onClose }: Props) {
   const { steps, outer, inner, stopped, detail } = result;
-  const [speed, setSpeed] = useState<Speed>("normal");
   const { seconds, slowest } = SPEEDS[speed];
   const { position, playing, toggle, seek } = usePlayer(
     steps.length,
@@ -68,7 +68,7 @@ export function JoinView({ result, onClose }: Props) {
           <button className="tab" disabled={finished} onClick={() => seek(steps.length)}>Skip to end</button>
           <label>
             Speed{" "}
-            <select value={speed} onChange={(event) => setSpeed(event.target.value as Speed)}>
+            <select value={speed} onChange={(event) => onSpeedChange(event.target.value as Speed)}>
               {Object.entries(SPEEDS).map(([key, { label }]) => (
                 <option key={key} value={key}>{label}</option>
               ))}

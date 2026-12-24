@@ -25,6 +25,7 @@ import { QueryStructure } from "./QueryStructure";
 import { RaceView } from "./RaceView";
 import { RunView } from "./RunView";
 import { StorageView } from "./StorageView";
+import type { Speed } from "./usePlayer";
 
 const EXAMPLE = "SELECT name, city\nFROM users\nWHERE city = 'Pune';";
 const RACES = [
@@ -90,6 +91,8 @@ export function App() {
   const [chosen, setChosen] = useState<string | null>(null);
   const [chosenJoin, setChosenJoin] = useState<JoinMethod>("nestedLoop");
   const [chosenSide, setChosenSide] = useState<TableSide | null>(null);
+  // Kept here because each run gets a new player, which would forget it.
+  const [speed, setSpeed] = useState<Speed>("normal");
   const [, setIndexChanges] = useState(0);
   const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
   const lookups = bound ? findIndexLookups(bound) : [];
@@ -277,10 +280,23 @@ export function App() {
         </section>
         <div className="output">
           {current?.kind === "single" && (
-            <RunView key={current.id} table={current.table} result={current.result} onClose={close} />
+            <RunView
+              key={current.id}
+              table={current.table}
+              result={current.result}
+              speed={speed}
+              onSpeedChange={setSpeed}
+              onClose={close}
+            />
           )}
           {current?.kind === "join" && (
-            <JoinView key={current.id} result={current.result} onClose={close} />
+            <JoinView
+              key={current.id}
+              result={current.result}
+              speed={speed}
+              onSpeedChange={setSpeed}
+              onClose={close}
+            />
           )}
           {current?.kind === "race" && (
             <RaceView
