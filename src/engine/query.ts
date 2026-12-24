@@ -13,12 +13,14 @@ export interface Query {
 }
 
 export type SelectItem =
-  | { kind: "all"; table: string | null }
+  | { kind: "all"; table: string | null; position: number }
   | { kind: "column"; column: ColumnRef; alias: string | null };
 
 export interface TableRef {
   name: string;
   alias: string | null;
+  /** Where the name starts in the SQL text, for error messages. */
+  position: number;
 }
 
 export interface Join {
@@ -31,6 +33,7 @@ export interface ColumnRef {
   /** The table name or alias before the dot, as in `u.city`. */
   table: string | null;
   name: string;
+  position: number;
 }
 
 export type Operand = ColumnRef | { kind: "literal"; value: Value };

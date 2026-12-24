@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { parseQuery, QueryError } from "./parser";
+import { parseQuery } from "./parser";
+import { QueryError } from "./queryError";
 
 const column = (name: string, table: string | null = null) => ({ kind: "column", table, name });
 const literal = (value: unknown) => ({ kind: "literal", value });
@@ -9,7 +10,7 @@ function errorFor(sql: string): [string, string] {
   try {
     parseQuery(sql);
   } catch (error) {
-    if (error instanceof QueryError) return [error.message, sql.slice(error.position)];
+    if (error instanceof QueryError) return [error.message, sql.slice(error.position ?? 0)];
     throw error;
   }
   throw new Error(`Expected an error for: ${sql}`);
@@ -19,7 +20,7 @@ test("a query with every supported clause", () => {
   const sql = `SELECT u.name, amount AS total FROM users u
     JOIN orders ON u.id = orders.user_id
     WHERE amount >= 100 ORDER BY amount DESC, name LIMIT 5;`;
-  expect(parseQuery(sql)).toEqual({
+  expect(parseQuery(sql)).toMatchObject({
     columns: [
       { kind: "column", column: column("name", "u"), alias: null },
       { kind: "column", column: column("amount"), alias: "total" },
@@ -41,7 +42,7 @@ test("a query with every supported clause", () => {
 });
 
 test("optional clauses can be left out", () => {
-  expect(parseQuery("select * from users")).toEqual({
+  expect(parseQuery("select * from users")).toMatchObject({
     columns: [{ kind: "all", table: null }],
     from: { name: "users", alias: null },
     joins: [],
