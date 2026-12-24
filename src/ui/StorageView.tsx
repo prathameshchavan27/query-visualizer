@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { PAGE_BYTES, type Table } from "../engine";
+import { RowsTable } from "./RowsTable";
 
 export function StorageView({ tables }: { tables: readonly Table[] }) {
   const [tableName, setTableName] = useState(tables[0]!.name);
@@ -64,26 +65,7 @@ export function StorageView({ tables }: { tables: readonly Table[] }) {
         {PAGE_BYTES.toLocaleString("en")} bytes used).
       </p>
 
-      <div className="rows" tabIndex={0} role="region" aria-label="Rows on this page">
-        <table>
-          <thead>
-            <tr>
-              {table.columns.map((column) => (
-                <th key={column.name} className={column.type}>{column.name}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {page.rows.map((row, slot) => (
-              <tr key={slot}>
-                {table.columns.map((column, i) => (
-                  <td key={column.name} className={column.type}>{row[i] ?? "NULL"}</td>
-                ))}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+      <RowsTable label="Rows on this page" columns={table.columns} rows={page.rows} />
     </section>
   );
 }
