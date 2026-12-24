@@ -3,7 +3,7 @@ import {
   bindQuery,
   createSampleTables,
   executeQuery,
-  findIndexLookup,
+  findIndexLookups,
   parseQuery,
 } from "../engine";
 import { playbackAt } from "./playback";
@@ -15,7 +15,7 @@ function race(sql: string) {
   const query = bindQuery(parseQuery(sql), tables);
   return {
     table: query.table,
-    index: executeQuery(query, findIndexLookup(query)),
+    index: executeQuery(query, findIndexLookups(query)[0]),
     scan: executeQuery(query),
   };
 }

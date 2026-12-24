@@ -3,11 +3,13 @@ import {
   bindQuery,
   createSampleTables,
   executeQuery,
-  findIndexLookup,
+  findIndexInWrongOrder,
+  findIndexLookups,
   parseQuery,
   QueryError,
   stages,
   type BoundQuery,
+  type IndexLookup,
   type Query,
   type QueryResult,
   type Table,
@@ -26,9 +28,13 @@ const RACES = [
   { name: "Just one from Mumbai", sql: "SELECT name, city\nFROM users\nWHERE city = 'Mumbai'\nLIMIT 1" },
 ];
 const tables = createSampleTables();
+const builtInIndexes = new Set(tables.flatMap((table) => table.indexes));
+
+/** The choice in the "Find rows with" list, other than an index name. */
+const FULL_SCAN = "full scan";
 
 type Run = { id: number; sql: string; table: Table } & (
-  | { kind: "single"; useIndex: boolean; result: QueryResult }
+  | { kind: "single"; method: string; result: QueryResult }
   | { kind: "race"; indexRun: QueryResult; scanRun: QueryResult }
 );
 
@@ -54,22 +60,29 @@ function checkSql(sql: string): Check {
 export function App() {
   const [sql, setSql] = useState(EXAMPLE);
   const [lastRun, setLastRun] = useState<Run>();
-  const [useIndex, setUseIndex] = useState(true);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [, setIndexChanges] = useState(0);
   const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
-  const lookup = bound ? findIndexLookup(bound) : null;
+  const lookups = bound ? findIndexLookups(bound) : [];
+  // Without a choice that fits this query, use the best index.
+  const lookup = lookups.find(({ index }) => index.name === chosen) ?? lookups[0] ?? null;
+  const method = lookup && chosen !== FULL_SCAN ? lookup.index.name : FULL_SCAN;
   const id = (lastRun?.id ?? 0) + 1;
 
   function run() {
     if (!bound) return;
-    const result = executeQuery(bound, useIndex ? lookup : null);
-    setLastRun({ kind: "single", id, sql, useIndex, table: bound.table, result });
+    const result = executeQuery(bound, method === FULL_SCAN ? null : lookup);
+    setLastRun({ kind: "single", id, sql, method, table: bound.table, result });
   }
 
-  function race(raceSql: string) {
-    const { bound } = checkSql(raceSql);
-    const lookup = bound && findIndexLookup(bound);
-    if (!lookup) return;
-    setSql(raceSql);
+  function raceExample(exampleSql: string) {
+    const { bound } = checkSql(exampleSql);
+    setSql(exampleSql);
+    race(exampleSql, bound, bound && findIndexLookups(bound)[0]);
+  }
+
+  function race(raceSql: string, bound?: BoundQuery, lookup?: IndexLookup | null) {
+    if (!bound || !lookup) return;
     setLastRun({
       kind: "race",
       id,
@@ -80,11 +93,12 @@ export function App() {
     });
   }
 
-  // A run is hidden once the query, or the choice of index, no longer matches it.
+  // A run is hidden once the query, or the way to find rows, no longer matches it.
   const current =
-    lastRun?.sql === sql && (lastRun.kind === "race" || lastRun.useIndex === useIndex)
+    lastRun?.sql === sql && (lastRun.kind === "race" || lastRun.method === method)
       ? lastRun
       : null;
+  const wrongOrder = bound ? findIndexInWrongOrder(bound) : null;
   const close = () => setLastRun(undefined);
 
   return (
@@ -116,24 +130,27 @@ export function App() {
           />
           <div className="run">
             <button disabled={!bound} onClick={run}>Run query</button>
-            <button className="tab" disabled={!lookup} onClick={() => race(sql)}>
+            <button className="tab" disabled={!lookup} onClick={() => race(sql, bound, lookup)}>
               Race index against full scan
             </button>
             {lookup && (
               <label>
-                <input
-                  type="checkbox"
-                  checked={useIndex}
-                  onChange={(event) => setUseIndex(event.target.checked)}
-                />{" "}
-                Use the index on {lookup.index.name} when running
+                Find rows with{" "}
+                <select value={method} onChange={(event) => setChosen(event.target.value)}>
+                  {lookups.map(({ index }) => (
+                    <option key={index.name} value={index.name}>Index on {index.name}</option>
+                  ))}
+                  <option value={FULL_SCAN}>Full scan</option>
+                </select>
               </label>
             )}
           </div>
           {bound?.where && !lookup && (
             <p className="note">
-              No index fits this query, so it needs a full scan. An index needs a condition
-              like id = 5 that every result must meet.
+              No index fits this query, so it needs a full scan.{" "}
+              {wrongOrder
+                ? `The index on ${wrongOrder.name} is sorted by ${wrongOrder.columnNames[0]} first, and this query gives no value for ${wrongOrder.columnNames[0]}.`
+                : "An index needs a condition like id = 5 that every result must meet."}
             </p>
           )}
           {error && <ErrorMessage sql={sql} error={error} />}
@@ -141,7 +158,7 @@ export function App() {
           <h2>Races to try</h2>
           <div className="examples">
             {RACES.map(({ name, sql }) => (
-              <button key={name} className="tab" onClick={() => race(sql)}>{name}</button>
+              <button key={name} className="tab" onClick={() => raceExample(sql)}>{name}</button>
             ))}
           </div>
 
@@ -165,7 +182,13 @@ export function App() {
               onClose={close}
             />
           )}
-          {!current && <StorageView tables={tables} />}
+          {!current && (
+            <StorageView
+              tables={tables}
+              isRemovable={(index) => !builtInIndexes.has(index)}
+              onIndexesChanged={() => setIndexChanges((n) => n + 1)}
+            />
+          )}
         </div>
       </div>
     </main>

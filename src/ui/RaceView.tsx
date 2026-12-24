@@ -27,6 +27,10 @@ export function RaceView({ table, indexRun, scanRun, onClose }: Props) {
     Math.max(SLOWEST, total / RACE_SECONDS),
   );
   const finished = ticks === total;
+  const sameRows = useMemo(
+    () => JSON.stringify(indexRun.rows) === JSON.stringify(scanRun.rows),
+    [indexRun, scanRun],
+  );
   const top = useScrollToOnPhone();
 
   const lane = (name: string, run: QueryResult, stops: number[]) => (
@@ -70,8 +74,15 @@ export function RaceView({ table, indexRun, scanRun, onClose }: Props) {
         columns={scanRun.columns}
         rows={scanRun.rows}
         returned={finished ? scanRun.rows.length : 0}
-        emptyNote={finished ? "No rows returned." : "Both sides return the same rows, shown at the end."}
+        emptyNote={finished ? "No rows returned." : "The rows are shown at the end."}
       />
+      {finished && !sameRows && (
+        <p className="note">
+          These are the full scan's rows. The index found them in a different order, so its
+          rows may be ordered differently, or differ if LIMIT cut them off. Without a complete
+          ORDER BY, a database may return either.
+        </p>
+      )}
     </>
   );
 }

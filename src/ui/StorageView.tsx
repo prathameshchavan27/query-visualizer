@@ -1,11 +1,22 @@
 import { useState } from "react";
-import { PAGE_BYTES, type Table } from "../engine";
+import { PAGE_BYTES, type Index, type Table } from "../engine";
 import { IndexBrowser } from "./IndexBrowser";
+import { IndexBuilder } from "./IndexBuilder";
 import { PageMap } from "./PageMap";
 import { RowsTable } from "./RowsTable";
 import { TreeLab } from "./TreeLab";
 
-export function StorageView({ tables }: { tables: readonly Table[] }) {
+interface Props {
+  tables: readonly Table[];
+  /** Whether the user added this index, and so may remove it. */
+  isRemovable: (index: Index) => boolean;
+  /** Called after an index is added or removed. */
+  onIndexesChanged: () => void;
+}
+
+const BUILDER = "add"; // Not a possible index name, since those start with a table.
+
+export function StorageView({ tables, isRemovable, onIndexesChanged }: Props) {
   const [tableName, setTableName] = useState(tables[0]!.name);
   const [indexName, setIndexName] = useState<string | null>(null);
   const [showLab, setShowLab] = useState(false);
@@ -42,24 +53,52 @@ export function StorageView({ tables }: { tables: readonly Table[] }) {
         <TreeLab />
       ) : (
         <>
-          <div role="group" aria-label="View">
-            <button className="tab" aria-pressed={index === null} onClick={() => setIndexName(null)}>
+          <div role="group" className="examples" aria-label="View">
+            <button className="tab" aria-pressed={indexName === null} onClick={() => setIndexName(null)}>
               Rows
             </button>
-            {table.indexes.map(({ name, columnName }) => (
+            {table.indexes.map(({ name, columnNames }) => (
               <button
                 key={name}
                 className="tab"
                 aria-pressed={name === indexName}
                 onClick={() => setIndexName(name)}
               >
-                Index on {columnName}
+                Index on {columnNames.join(", ")}
               </button>
             ))}
+            <button
+              className="tab"
+              aria-pressed={indexName === BUILDER}
+              onClick={() => setIndexName(BUILDER)}
+            >
+              + Add index
+            </button>
           </div>
 
+          {index && isRemovable(index) && (
+            <button
+              className="tab"
+              onClick={() => {
+                table.indexes.splice(table.indexes.indexOf(index), 1);
+                setIndexName(null);
+                onIndexesChanged();
+              }}
+            >
+              Remove this index
+            </button>
+          )}
           {index ? (
             <IndexBrowser key={index.name} index={index} />
+          ) : indexName === BUILDER ? (
+            <IndexBuilder
+              key={table.name}
+              table={table}
+              onCreated={({ name }) => {
+                setIndexName(name);
+                onIndexesChanged();
+              }}
+            />
           ) : (
             <TableBrowser key={table.name} table={table} />
           )}

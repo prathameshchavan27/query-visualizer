@@ -1,7 +1,7 @@
 // Tables store their rows in fixed-size pages. A database reads and writes
 // whole pages, so the number of pages touched is the main cost of a query.
 
-import { checkNewKey, insertKey, type Index, type InsertStep } from "./btree";
+import { checkNewKey, insertKey, keyOf, type Index, type InsertStep } from "./btree";
 import { PAGE_BYTES, rowBytes, type Row } from "./values";
 
 export interface Column {
@@ -50,7 +50,7 @@ export function insertRow(
   }
 
   // Check everything before changing anything, so a failed insert adds nothing.
-  for (const index of table.indexes) checkNewKey(index, row[index.column]!);
+  for (const index of table.indexes) checkNewKey(index, keyOf(index, row));
 
   let page = table.pages.at(-1);
   if (!page || page.usedBytes + bytes > PAGE_BYTES) {
@@ -63,7 +63,7 @@ export function insertRow(
   table.rowCount += 1;
 
   const rowId = { page: page.id, slot: page.rows.length - 1 };
-  for (const index of table.indexes) insertKey(index, row[index.column]!, rowId, onStep);
+  for (const index of table.indexes) insertKey(index, keyOf(index, row), rowId, onStep);
   return rowId;
 }
 

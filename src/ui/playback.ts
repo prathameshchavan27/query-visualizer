@@ -22,6 +22,8 @@ export interface Playback {
   page: number | null;
   /** Rows checked so far on that page. True means the row matched. */
   checked: boolean[];
+  /** The row checked most recently on that page. */
+  slot: number | null;
   pagesRead: ReadonlySet<number>;
   pagesWithMatches: ReadonlySet<number>;
   rowsChecked: number;
@@ -40,6 +42,7 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
   const pagesWithMatches = new Set<number>();
   let page: number | null = null;
   let checked: boolean[] = [];
+  let slot: number | null = null;
   let rowsChecked = 0;
   let rowsFound = 0;
   let rowsReturned = 0;
@@ -55,10 +58,17 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
     } else if (step.kind === "readPage") {
       page = step.page;
       checked = [];
+      slot = null;
       checkedByPage.set(page, checked);
       pagesRead.add(step.page);
     } else if (step.kind === "checkRow") {
+      if (step.page !== page) {
+        // Back to a page that is still in memory.
+        page = step.page;
+        checked = checkedByPage.get(page)!;
+      }
       checked[step.slot] = step.matched;
+      slot = step.slot;
       rowsChecked += 1;
       if (step.matched) {
         rowsFound += 1;
@@ -78,6 +88,7 @@ export function playbackAt(steps: readonly Step[], position: number): Playback {
     indexPage,
     page,
     checked,
+    slot,
     pagesRead,
     pagesWithMatches,
     rowsChecked,

@@ -14,7 +14,7 @@ export const stages: readonly Stage[] = [
   { name: "Animation", job: "Plays the steps back", ready: true },
 ];
 
-export { findIndexLookup, type IndexLookup } from "./access";
+export { findIndexInWrongOrder, findIndexLookups, type IndexLookup } from "./access";
 export {
   createIndex,
   indexLevels,
@@ -36,4 +36,4 @@ export {
   type RowId,
   type Table,
 } from "./storage";
-export { PAGE_BYTES, type Row, type Value } from "./values";
+export { formatKey, PAGE_BYTES, type Key, type Row, type Value } from "./values";

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import type { Index, IndexPage, Value } from "../engine";
+import { formatKey, type Index, type IndexPage } from "../engine";
 
 interface Props {
   index: Pick<Index, "pages" | "root">;
@@ -7,7 +7,8 @@ interface Props {
   active: ReadonlySet<number>;
   /** A page that no longer fits its entries. */
   tooFull: number | null;
-  newKey: Value;
+  /** A key to pick out, as shown on the page. */
+  newKey: string | null;
 }
 
 /** Draws every page with its keys. Only suitable for small trees. */
@@ -34,7 +35,7 @@ export function TreeDiagram({ index, active, tooFull, newKey }: Props) {
       <li key={id}>
         <span className={className}>
           {labels(page).map((label, i) => (
-            <span key={i} className={page.kind === "leaf" && page.keys[i] === newKey ? "new-key" : undefined}>
+            <span key={i} className={page.kind === "leaf" && label === newKey ? "new-key" : undefined}>
               {label}
             </span>
           ))}
@@ -52,6 +53,6 @@ export function TreeDiagram({ index, active, tooFull, newKey }: Props) {
 }
 
 function labels(page: IndexPage): string[] {
-  const keys = page.keys.map(String);
+  const keys = page.keys.map(formatKey);
   return page.kind === "leaf" ? keys : [...keys.map((key) => `≤ ${key}`), "rest"];
 }
