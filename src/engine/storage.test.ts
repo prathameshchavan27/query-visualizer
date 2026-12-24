@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { createSampleTables, ORDER_COUNT, USER_COUNT } from "./sampleData";
-import { createTable, insertRow, PAGE_BYTES, rowBytes } from "./storage";
+import { createTable, insertRow } from "./storage";
+import { PAGE_BYTES, rowBytes } from "./values";
 
 const notes = () => createTable("notes", [{ name: "body", type: "text" }]);
 const text = (bytes: number) => ["x".repeat(bytes - rowBytes([""]))];

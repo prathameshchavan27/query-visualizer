@@ -4,7 +4,8 @@
 
 import { QueryError } from "./queryError";
 import type { ColumnRef, ComparisonOperator, Condition, Operand, Query } from "./query";
-import type { Column, Table, Value } from "./storage";
+import type { Column, Table } from "./storage";
+import type { Value } from "./values";
 
 export interface BoundQuery {
   table: Table;

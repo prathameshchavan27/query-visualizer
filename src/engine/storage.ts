@@ -1,10 +1,8 @@
 // Tables store their rows in fixed-size pages. A database reads and writes
 // whole pages, so the number of pages touched is the main cost of a query.
 
-import type { Index } from "./btree";
-
-export type Value = number | string | null;
-export type Row = readonly Value[];
+import { checkNewKey, insertKey, type Index, type InsertStep } from "./btree";
+import { PAGE_BYTES, rowBytes, type Row } from "./values";
 
 export interface Column {
   name: string;
@@ -31,37 +29,28 @@ export interface RowId {
   slot: number;
 }
 
-export const PAGE_BYTES = 4096;
-
-// Simplified sizes. Real databases also store page headers and pack values
-// differently, but the effect is the same: wider rows mean fewer per page.
-const ROW_OVERHEAD = 8;
-const INTEGER_BYTES = 8;
-
 export function createTable(name: string, columns: readonly Column[]): Table {
   return { name, columns, pages: [], rowCount: 0, indexes: [] };
 }
 
-export function rowBytes(row: Row): number {
-  let bytes = ROW_OVERHEAD;
-  for (const value of row) {
-    if (typeof value === "number") bytes += INTEGER_BYTES;
-    else if (typeof value === "string") bytes += utf8Bytes(value);
-  }
-  return bytes;
-}
-
-/** Adds a row to the last page, or to a new page when it does not fit. */
-export function insertRow(table: Table, row: Row): RowId {
+/**
+ * Adds a row to the last page, or to a new page when it does not fit, and then
+ * to every index. `onStep` follows the index changes.
+ */
+export function insertRow(
+  table: Table,
+  row: Row,
+  onStep?: (step: InsertStep) => void,
+): RowId {
   checkRow(table, row);
-  if (table.indexes.length > 0) {
-    throw new Error("Adding rows to an indexed table is not supported yet");
-  }
 
   const bytes = rowBytes(row);
   if (bytes > PAGE_BYTES) {
     throw new Error(`Row needs ${bytes} bytes but a page holds ${PAGE_BYTES}`);
   }
+
+  // Check everything before changing anything, so a failed insert adds nothing.
+  for (const index of table.indexes) checkNewKey(index, row[index.column]!);
 
   let page = table.pages.at(-1);
   if (!page || page.usedBytes + bytes > PAGE_BYTES) {
@@ -72,15 +61,10 @@ export function insertRow(table: Table, row: Row): RowId {
   page.rows.push(row);
   page.usedBytes += bytes;
   table.rowCount += 1;
-  return { page: page.id, slot: page.rows.length - 1 };
-}
 
-/** Sort order for values. NULL comes before everything else, as in SQLite. */
-export function compareValues(a: Value, b: Value): number {
-  if (a === b) return 0;
-  if (a === null) return -1;
-  if (b === null) return 1;
-  return a < b ? -1 : 1;
+  const rowId = { page: page.id, slot: page.rows.length - 1 };
+  for (const index of table.indexes) insertKey(index, row[index.column]!, rowId, onStep);
+  return rowId;
 }
 
 function checkRow(table: Table, row: Row): void {
@@ -100,13 +84,4 @@ function checkRow(table: Table, row: Row): void {
       throw new Error(`${table.name}.${column.name} must be ${column.type}`);
     }
   });
-}
-
-function utf8Bytes(text: string): number {
-  let bytes = 0;
-  for (const character of text) {
-    const code = character.codePointAt(0)!;
-    bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
-  }
-  return bytes;
 }

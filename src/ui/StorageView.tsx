@@ -3,10 +3,12 @@ import { PAGE_BYTES, type Table } from "../engine";
 import { IndexBrowser } from "./IndexBrowser";
 import { PageMap } from "./PageMap";
 import { RowsTable } from "./RowsTable";
+import { TreeLab } from "./TreeLab";
 
 export function StorageView({ tables }: { tables: readonly Table[] }) {
   const [tableName, setTableName] = useState(tables[0]!.name);
   const [indexName, setIndexName] = useState<string | null>(null);
+  const [showLab, setShowLab] = useState(false);
 
   const table = tables.find((t) => t.name === tableName)!;
   const index = table.indexes.find(({ name }) => name === indexName) ?? null;
@@ -20,35 +22,49 @@ export function StorageView({ tables }: { tables: readonly Table[] }) {
             <button
               key={t.name}
               className="tab"
-              aria-pressed={t.name === tableName}
+              aria-pressed={!showLab && t.name === tableName}
               onClick={() => {
                 setTableName(t.name);
                 setIndexName(null);
+                setShowLab(false);
               }}
             >
               {t.name}
             </button>
           ))}
+          <button className="tab" aria-pressed={showLab} onClick={() => setShowLab(true)}>
+            Practice tree
+          </button>
         </div>
       </div>
 
-      <div role="group" aria-label="View">
-        <button className="tab" aria-pressed={index === null} onClick={() => setIndexName(null)}>
-          Rows
-        </button>
-        {table.indexes.map(({ name, columnName }) => (
-          <button
-            key={name}
-            className="tab"
-            aria-pressed={name === indexName}
-            onClick={() => setIndexName(name)}
-          >
-            Index on {columnName}
-          </button>
-        ))}
-      </div>
+      {showLab ? (
+        <TreeLab />
+      ) : (
+        <>
+          <div role="group" aria-label="View">
+            <button className="tab" aria-pressed={index === null} onClick={() => setIndexName(null)}>
+              Rows
+            </button>
+            {table.indexes.map(({ name, columnName }) => (
+              <button
+                key={name}
+                className="tab"
+                aria-pressed={name === indexName}
+                onClick={() => setIndexName(name)}
+              >
+                Index on {columnName}
+              </button>
+            ))}
+          </div>
 
-      {index ? <IndexBrowser key={index.name} index={index} /> : <TableBrowser key={table.name} table={table} />}
+          {index ? (
+            <IndexBrowser key={index.name} index={index} />
+          ) : (
+            <TableBrowser key={table.name} table={table} />
+          )}
+        </>
+      )}
     </section>
   );
 }
