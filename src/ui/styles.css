@@ -33,6 +33,7 @@ header p { margin: 4px 0 24px; color: var(--muted); }
 .stages small { color: var(--muted); }
 
 .workspace { display: grid; grid-template-columns: 2fr 3fr; gap: 24px; }
+.output { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 label, h2 { margin: 0; font-size: 1rem; font-weight: 600; }
 
@@ -56,6 +57,7 @@ button {
   background: var(--accent);
   border: 0;
 }
+button:not(:disabled) { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .tree, .query-error { margin: 0; padding: 14px; overflow-x: auto; background: var(--panel); border: 1px solid var(--line); }
@@ -75,6 +77,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 .tab { padding: 6px 12px; color: var(--text); background: none; border: 1px solid var(--line); }
 .tab + .tab { margin-left: 6px; }
 .tab[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+section > p { margin: 0; }
 .note { margin: 0; font-size: 0.9rem; color: var(--muted); }
 
 .page-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(12px, 1fr)); gap: 3px; }

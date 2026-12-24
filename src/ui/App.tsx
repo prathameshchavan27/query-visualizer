@@ -1,14 +1,46 @@
-import { useState } from "react";
-import { createSampleTables, stages } from "../engine";
+import { useMemo, useState } from "react";
+import {
+  bindQuery,
+  createSampleTables,
+  executeQuery,
+  parseQuery,
+  QueryError,
+  stages,
+  type BoundQuery,
+  type Query,
+  type QueryResult,
+} from "../engine";
+import { ErrorMessage } from "./ErrorMessage";
 import { QueryStructure } from "./QueryStructure";
+import { ResultView } from "./ResultView";
 import { StorageView } from "./StorageView";
 
 const EXAMPLE = "SELECT name, city\nFROM users\nWHERE city = 'Pune';";
-
 const tables = createSampleTables();
+
+interface Check {
+  query?: Query;
+  bound?: BoundQuery;
+  error?: QueryError;
+}
+
+/** Goes as far as it can, so a query with a wrong name still shows its structure. */
+function checkSql(sql: string): Check {
+  const check: Check = {};
+  try {
+    check.query = parseQuery(sql);
+    check.bound = bindQuery(check.query, tables);
+  } catch (error) {
+    if (!(error instanceof QueryError)) throw error;
+    check.error = error;
+  }
+  return check;
+}
 
 export function App() {
   const [sql, setSql] = useState(EXAMPLE);
+  const [lastRun, setLastRun] = useState<{ sql: string; result: QueryResult }>();
+  const { query, bound, error } = useMemo(() => checkSql(sql), [sql]);
 
   return (
     <main>
@@ -37,11 +69,25 @@ export function App() {
             spellCheck={false}
             rows={6}
           />
-          <button disabled>Run query</button>
-          <h2>Query structure</h2>
-          <QueryStructure sql={sql} />
+          <button
+            disabled={!bound}
+            onClick={() => bound && setLastRun({ sql, result: executeQuery(bound) })}
+          >
+            Run query
+          </button>
+          {error && <ErrorMessage sql={sql} error={error} />}
+          {query && (
+            <>
+              <h2>Query structure</h2>
+              <QueryStructure query={query} />
+            </>
+          )}
         </section>
-        <StorageView tables={tables} />
+        <div className="output">
+          {/* A result is hidden once the query no longer matches it. */}
+          {lastRun?.sql === sql && <ResultView result={lastRun.result} />}
+          <StorageView tables={tables} />
+        </div>
       </div>
     </main>
   );

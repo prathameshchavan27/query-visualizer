@@ -10,11 +10,14 @@ export interface Stage {
 export const stages: readonly Stage[] = [
   { name: "Parser", job: "Turns SQL text into structured data", ready: true },
   { name: "Planner", job: "Picks the cheapest way to run it", ready: false },
-  { name: "Engine", job: "Runs it and records every step", ready: false },
+  { name: "Engine", job: "Runs it and records every step", ready: true },
   { name: "Animation", job: "Plays the steps back", ready: false },
 ];
 
-export { parseQuery, QueryError } from "./parser";
+export { bindQuery, type BoundQuery } from "./binder";
+export { executeQuery, type QueryResult, type Step } from "./executor";
+export { parseQuery } from "./parser";
+export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";
 export { createSampleTables } from "./sampleData";
 export { PAGE_BYTES } from "./storage";

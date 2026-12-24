@@ -2,7 +2,7 @@
 
 See what a database does to answer a SQL query, step by step.
 
-**Status:** early development. You can browse the sample tables and see how a query is parsed; queries do not run yet.
+**Status:** early development. `SELECT ... FROM ... WHERE` runs on one table with a full scan. Joins, sorting, limits and indexes are next.
 
 ## Run it
 

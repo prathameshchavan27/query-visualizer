@@ -1,42 +1,12 @@
-import { parseQuery, QueryError, type Condition, type Operand, type Query } from "../engine";
+import type { Condition, Operand, Query } from "../engine";
 
-export function QueryStructure({ sql }: { sql: string }) {
-  let query: Query;
-  try {
-    query = parseQuery(sql);
-  } catch (error) {
-    if (error instanceof QueryError) return <ErrorMessage sql={sql} error={error} />;
-    throw error;
-  }
-
+export function QueryStructure({ query }: { query: Query }) {
   return (
     <ul className="tree">
       {toTree(query).map((node, i) => (
         <TreeItem key={i} node={node} />
       ))}
     </ul>
-  );
-}
-
-function ErrorMessage({ sql, error }: { sql: string; error: QueryError }) {
-  const before = sql.slice(0, error.position).split("\n");
-  const column = before.at(-1)!.length;
-  const line = sql.split("\n")[before.length - 1]!;
-
-  return (
-    <div className="query-error" role="status">
-      <strong>{error.message}</strong>
-      {line.trim() && (
-        <>
-          <span>Line {before.length}, column {column + 1}</span>
-          <pre>
-            {line}
-            {"\n"}
-            {" ".repeat(column)}^
-          </pre>
-        </>
-      )}
-    </div>
   );
 }
 

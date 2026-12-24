@@ -10,6 +10,7 @@ import {
   type SelectFromStatement,
   type SelectedColumn,
 } from "pgsql-ast-parser";
+import { QueryError } from "./queryError";
 import type {
   ColumnRef,
   ComparisonOperator,
@@ -21,17 +22,6 @@ import type {
   SortKey,
   TableRef,
 } from "./query";
-
-/** A problem in the user's SQL. `position` is an offset into the text. */
-export class QueryError extends Error {
-  constructor(
-    message: string,
-    readonly position: number,
-  ) {
-    super(message);
-    this.name = "QueryError";
-  }
-}
 
 export function parseQuery(sql: string): Query {
   const statements = parseSql(sql);
@@ -59,7 +49,11 @@ export function parseQuery(sql: string): Query {
 
 function toSelectItem(item: SelectedColumn): SelectItem {
   if (item.expr.type === "ref" && item.expr.name === "*") {
-    return { kind: "all", table: item.expr.table?.name ?? null };
+    return {
+      kind: "all",
+      table: item.expr.table?.name ?? null,
+      position: startOf(item) ?? 0,
+    };
   }
   return {
     kind: "column",
@@ -72,7 +66,11 @@ function toTable(from: From): TableRef {
   if (from.type !== "table") fail("Only table names are supported in FROM", from);
   allowOnly(from, ["type", "name", "join"]);
   allowOnly(from.name, ["name", "alias"]);
-  return { name: from.name.name, alias: from.name.alias ?? null };
+  return {
+    name: from.name.name,
+    alias: from.name.alias ?? null,
+    position: startOf(from.name) ?? 0,
+  };
 }
 
 function toJoin(from: From): Join {
@@ -143,7 +141,12 @@ function toColumn(expr: Expr, place: string): ColumnRef {
   }
   const ref: ExprRef = expr;
   if (ref.table) allowOnly(ref.table, ["name"]);
-  return { kind: "column", table: ref.table?.name ?? null, name: ref.name };
+  return {
+    kind: "column",
+    table: ref.table?.name ?? null,
+    name: ref.name,
+    position: startOf(ref) ?? 0,
+  };
 }
 
 function toSortKey(key: NonNullable<SelectFromStatement["orderBy"]>[number]): SortKey {
