@@ -7,13 +7,15 @@ interface Props {
   rows: readonly Row[];
   /** During a scan: the outcome of each row checked so far. */
   checked?: readonly boolean[];
+  /** Heading for those outcomes. */
+  checkedLabel?: string;
   /** The row to outline and keep in view. */
   highlighted?: number;
   /** Adds a button to each row. */
   onOpen?: (row: number) => void;
 }
 
-export const RowsTable = memo(function RowsTable({ label, columns, rows, checked, highlighted, onOpen }: Props) {
+export const RowsTable = memo(function RowsTable({ label, columns, rows, checked, checkedLabel = "match", highlighted, onOpen }: Props) {
   const box = useRef<HTMLDivElement>(null);
 
   // Keep the highlighted row in view by scrolling this box, never the whole page.
@@ -32,7 +34,7 @@ export const RowsTable = memo(function RowsTable({ label, columns, rows, checked
       <table>
         <thead>
           <tr>
-            {checked && <th>match</th>}
+            {checked && <th>{checkedLabel}</th>}
             {columns.map((column, i) => (
               <th key={i} className={column.type}>{column.name}</th>
             ))}

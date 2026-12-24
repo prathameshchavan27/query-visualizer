@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import type { QueryResult, Table } from "../engine";
+import { Counter } from "./Counter";
 import { describe, describeEnd } from "./describe";
 import { IndexPageView } from "./IndexPageView";
 import { IndexTree } from "./IndexTree";
@@ -164,18 +165,6 @@ export function RunView({ table, result, onClose }: Props) {
         }
       />
     </>
-  );
-}
-
-function Counter({ name, value, of }: { name: string; value: number; of?: number }) {
-  return (
-    <div>
-      <dt>{name}</dt>
-      <dd>
-        {value.toLocaleString("en")}
-        {of !== undefined && <small> of {of.toLocaleString("en")}</small>}
-      </dd>
-    </div>
   );
 }
 

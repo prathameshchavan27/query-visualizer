@@ -116,7 +116,8 @@ function TableBrowser({ table }: { table: Table }) {
     <>
       <p className="note">
         {table.rowCount.toLocaleString("en")} rows in{" "}
-        {table.pages.length.toLocaleString("en")} pages. Each square is one{" "}
+        {table.pages.length.toLocaleString("en")}{" "}
+                {table.pages.length === 1 ? "page" : "pages"}. Each square is one{" "}
         {PAGE_BYTES / 1024} KB page.
       </p>
 
