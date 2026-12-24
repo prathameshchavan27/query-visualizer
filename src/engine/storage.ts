@@ -1,7 +1,7 @@
 // Tables store their rows in fixed-size pages. A database reads and writes
 // whole pages, so the number of pages touched is the main cost of a query.
 
-import type { Index } from "./btree";
+import { checkNewKey, insertKey, type Index, type InsertStep } from "./btree";
 import { PAGE_BYTES, rowBytes, type Row } from "./values";
 
 export interface Column {
@@ -33,17 +33,24 @@ export function createTable(name: string, columns: readonly Column[]): Table {
   return { name, columns, pages: [], rowCount: 0, indexes: [] };
 }
 
-/** Adds a row to the last page, or to a new page when it does not fit. */
-export function insertRow(table: Table, row: Row): RowId {
+/**
+ * Adds a row to the last page, or to a new page when it does not fit, and then
+ * to every index. `onStep` follows the index changes.
+ */
+export function insertRow(
+  table: Table,
+  row: Row,
+  onStep?: (step: InsertStep) => void,
+): RowId {
   checkRow(table, row);
-  if (table.indexes.length > 0) {
-    throw new Error("Adding rows to an indexed table is not supported yet");
-  }
 
   const bytes = rowBytes(row);
   if (bytes > PAGE_BYTES) {
     throw new Error(`Row needs ${bytes} bytes but a page holds ${PAGE_BYTES}`);
   }
+
+  // Check everything before changing anything, so a failed insert adds nothing.
+  for (const index of table.indexes) checkNewKey(index, row[index.column]!);
 
   let page = table.pages.at(-1);
   if (!page || page.usedBytes + bytes > PAGE_BYTES) {
@@ -54,7 +61,10 @@ export function insertRow(table: Table, row: Row): RowId {
   page.rows.push(row);
   page.usedBytes += bytes;
   table.rowCount += 1;
-  return { page: page.id, slot: page.rows.length - 1 };
+
+  const rowId = { page: page.id, slot: page.rows.length - 1 };
+  for (const index of table.indexes) insertKey(index, row[index.column]!, rowId, onStep);
+  return rowId;
 }
 
 function checkRow(table: Table, row: Row): void {

@@ -15,12 +15,25 @@ export const stages: readonly Stage[] = [
 ];
 
 export { findIndexLookup, type IndexLookup } from "./access";
-export { indexLevels, type Index, type IndexPage } from "./btree";
+export {
+  createIndex,
+  indexLevels,
+  type Index,
+  type IndexPage,
+  type InsertStep,
+} from "./btree";
 export { bindQuery, type BoundQuery } from "./binder";
 export { executeQuery, type QueryResult, type Step } from "./executor";
 export { parseQuery } from "./parser";
 export { QueryError } from "./queryError";
 export type { Condition, Operand, Query } from "./query";
 export { createSampleTables } from "./sampleData";
-export type { Column, Page, RowId, Table } from "./storage";
+export {
+  createTable,
+  insertRow,
+  type Column,
+  type Page,
+  type RowId,
+  type Table,
+} from "./storage";
 export { PAGE_BYTES, type Row, type Value } from "./values";
