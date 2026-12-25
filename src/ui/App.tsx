@@ -1,14 +1,18 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   bindQuery,
+  challenges,
   collectStatistics,
   costOf,
   countRows,
+  createIndex,
   createSampleTables,
   estimateRows,
   executeQuery,
   findIndexInWrongOrder,
   joinMethods,
+  judge,
+  measureBaseline,
   measureWork,
   parseQuery,
   planQuery,
@@ -16,7 +20,9 @@ import {
   QueryError,
   runPlan,
   stages,
+  type Baseline,
   type BoundQuery,
+  type Challenge,
   type IndexLookup,
   type JoinResult,
   type PlanOption,
@@ -25,15 +31,19 @@ import {
   type QueryResult,
   type Table,
 } from "../engine";
+import { ChallengePanel } from "./ChallengePanel";
 import { ErrorMessage } from "./ErrorMessage";
 import { EstimatePanel } from "./EstimatePanel";
 import { JoinView } from "./JoinView";
+import { readLink, writeLink, type IndexSpec } from "./link";
 import { planId, planName } from "./planNames";
 import { PlanPanel } from "./PlanPanel";
 import { PlanTree } from "./PlanTree";
 import { QueryStructure } from "./QueryStructure";
 import { RaceView } from "./RaceView";
 import { RunView } from "./RunView";
+import { ShareButton } from "./ShareButton";
+import { loadSolved, saveSolved } from "./solvedChallenges";
 import { StorageView } from "./StorageView";
 import type { Speed } from "./usePlayer";
 
@@ -55,6 +65,46 @@ const tables = createSampleTables();
 const statistics = new Map(tables.map((table) => [table, collectStatistics(table)]));
 const statisticsOf = (table: Table) => statistics.get(table)!;
 const builtInIndexes = new Set(tables.flatMap((table) => table.indexes));
+
+function addedIndexes(): IndexSpec[] {
+  return tables.flatMap((table) =>
+    table.indexes
+      .filter((index) => !builtInIndexes.has(index))
+      .map((index) => ({ table: table.name, columns: [...index.columnNames] })),
+  );
+}
+
+function removeAddedIndexes() {
+  for (const table of tables) {
+    table.indexes.splice(0, Infinity, ...table.indexes.filter((index) => builtInIndexes.has(index)));
+  }
+}
+
+function addIndexes(specs: readonly IndexSpec[]) {
+  for (const { table, columns } of specs) {
+    try {
+      createIndex(tables.find(({ name }) => name === table)!, columns, false);
+    } catch {
+      // A link may name an index that is already there.
+    }
+  }
+}
+
+interface ActiveChallenge {
+  challenge: Challenge;
+  baseline: Baseline;
+}
+
+function openChallenge(id: string): ActiveChallenge {
+  const challenge = challenges.find((c) => c.id === id)!;
+  return { challenge, baseline: measureBaseline(challenge, tables, statisticsOf) };
+}
+
+// What the address asks for. A new link in the same tab reloads the page.
+const opened = readLink(location.hash, tables, challenges);
+if (opened?.kind === "query") addIndexes(opened.indexes);
+const openedChallenge = opened?.kind === "challenge" ? openChallenge(opened.id) : null;
+window.addEventListener("hashchange", () => location.reload());
 
 /** The choice that lets the planner decide, other than a plan's id. */
 const AUTOMATIC = "automatic";
@@ -121,9 +171,17 @@ function checkSql(sql: string): Check {
 }
 
 export function App() {
-  const [sql, setSql] = useState(EXAMPLE);
+  const [sql, setSql] = useState(
+    opened?.kind === "query" ? opened.sql : (openedChallenge?.challenge.sql ?? EXAMPLE),
+  );
   const [lastRun, setLastRun] = useState<Run>();
-  const [choice, setChoice] = useState(AUTOMATIC);
+  const [choice, setChoice] = useState(
+    (opened?.kind === "query" && opened.plan) || AUTOMATIC,
+  );
+  const [active, setActive] = useState(openedChallenge);
+  // Goes up when a challenge starts, so that its panel and Storage start fresh.
+  const [starts, setStarts] = useState(0);
+  const [solved, setSolved] = useState(loadSolved);
   // Kept here because each run gets a new player, which would forget it.
   const [speed, setSpeed] = useState<Speed>("normal");
   const [, setIndexChanges] = useState(0);
@@ -149,10 +207,21 @@ export function App() {
     const { bound } = checkSql(exampleSql);
     if (!bound) return;
     setSql(exampleSql);
+    setActive(null);
     const options = planQuery(bound, statisticsOf);
     const selected = choosePlan(options, choice)!;
     if (asRace) race(exampleSql, bound, indexToRace(options, selected));
     else run(exampleSql, bound, selected);
+  }
+
+  function startChallenge(id: string) {
+    removeAddedIndexes();
+    const next = openChallenge(id);
+    setActive(next);
+    setSql(next.challenge.sql);
+    setChoice(AUTOMATIC);
+    setLastRun(undefined);
+    setStarts((n) => n + 1);
   }
 
   function race(raceSql: string, bound?: BoundQuery, lookup?: IndexLookup | null) {
@@ -178,6 +247,33 @@ export function App() {
     [planRun],
   );
   const estimate = useMemo(() => bound && estimateRows(bound, statisticsOf), [bound]);
+  // Indexes cannot change while a run is on screen, so counting them here is safe.
+  const verdict = useMemo(
+    () =>
+      active && planRun && lastRun
+        ? judge(active.challenge, active.baseline, {
+            sql: lastRun.sql,
+            run: planRun,
+            indexesAdded: addedIndexes().length,
+          })
+        : null,
+    [active, planRun, lastRun],
+  );
+  const activeId = active?.challenge.id;
+  const isSolved = verdict?.kind === "solved";
+  useEffect(() => {
+    if (!isSolved || !activeId || solved.has(activeId)) return;
+    const next = new Set(solved).add(activeId);
+    setSolved(next);
+    saveSolved(next);
+  }, [isSolved, activeId, solved]);
+  const nextChallenge = challenges[challenges.findIndex(({ id }) => id === activeId) + 1];
+
+  const link = writeLink(
+    active
+      ? { kind: "challenge", id: active.challenge.id }
+      : { kind: "query", sql, indexes: addedIndexes(), plan: isAutomatic ? null : choice },
+  );
   const wrongOrder = bound ? findIndexInWrongOrder(bound) : null;
   const close = () => setLastRun(undefined);
 
@@ -200,6 +296,20 @@ export function App() {
 
       <div className="workspace">
         <section>
+          {active && (
+            <ChallengePanel
+              key={starts}
+              challenge={active.challenge}
+              baseline={active.baseline}
+              verdict={verdict}
+              onStartAgain={() => startChallenge(active.challenge.id)}
+              onLeave={() => setActive(null)}
+              onNext={nextChallenge ? () => startChallenge(nextChallenge.id) : null}
+            />
+          )}
+          {location.hash.length > 1 && !opened && (
+            <p className="form-error">This link could not be opened, so here is an example instead.</p>
+          )}
           <label htmlFor="sql">Query</label>
           <textarea
             id="sql"
@@ -240,6 +350,11 @@ export function App() {
                 </select>
               </label>
             )}
+            <ShareButton
+              key={link}
+              hash={link}
+              label={active ? "Copy challenge link" : "Copy link"}
+            />
           </div>
           {bound?.join && joinMethods(bound).length === 1 && (
             <p className="note">
@@ -256,6 +371,21 @@ export function App() {
             </p>
           )}
           {error && <ErrorMessage sql={sql} error={error} />}
+
+          <h2>Fix this slow query</h2>
+          <div className="examples">
+            {challenges.map(({ id, name }) => (
+              <button
+                key={id}
+                className="tab"
+                aria-pressed={id === activeId}
+                onClick={() => startChallenge(id)}
+              >
+                {name}{solved.has(id) && " (solved)"}
+              </button>
+            ))}
+          </div>
+          <p className="note">Starting a challenge removes any indexes you added.</p>
 
           <h2>Joins to try</h2>
           <div className="examples">
@@ -328,6 +458,7 @@ export function App() {
           )}
           {!current && (
             <StorageView
+              key={starts}
               tables={tables}
               statisticsOf={statisticsOf}
               isRemovable={(index) => !builtInIndexes.has(index)}

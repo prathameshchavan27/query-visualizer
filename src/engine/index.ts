@@ -28,6 +28,14 @@ export {
   type BoundOperand,
   type BoundQuery,
 } from "./binder";
+export {
+  challenges,
+  judge,
+  measureBaseline,
+  type Baseline,
+  type Challenge,
+  type Verdict,
+} from "./challenges";
 export { estimateRows, type Estimate } from "./estimate";
 export { executeQuery, type QueryResult, type Step } from "./executor";
 export {
