@@ -31,7 +31,10 @@ import { RunView } from "./RunView";
 import { ShareButton } from "./ShareButton";
 import { StepNav } from "./StepNav";
 import { STEPS, type StepId } from "./steps";
+import { WordHelp } from "./WordHelp";
+import { wordsFor } from "./words";
 import { isPhone } from "./isPhone";
+import { storyChoose, storyRead, storyResult, storyRun } from "./story";
 import type { Speed } from "./usePlayer";
 
 /** The choice that lets the planner decide, other than a plan's id. */
@@ -159,6 +162,16 @@ export function Workspace(props: Props) {
       : { kind: "query", sql, indexes: addedIndexes(), plan: isAutomatic ? null : choice },
   );
   const tree = bound && selected && planTree(bound, selected.plan, statisticsOf);
+  /** What this step does for this query, or null if there is nothing to tell yet. */
+  function tellStory(): string | null {
+    if (!bound || !selected) return null;
+    if (step === "read") return storyRead(bound);
+    if (step === "choose") return storyChoose(bound, options, selected);
+    if (step === "run" && current) return storyRun(current, bound, selected.plan);
+    if (step === "result" && current) return storyResult(current);
+    return null;
+  }
+  const story = tellStory();
   const at = steps.indexOf(step);
   const [previous, next] = [steps[at - 1], steps[at + 1]];
 
@@ -201,7 +214,21 @@ export function Workspace(props: Props) {
 
       <div className="output" ref={output}>
         <StepNav steps={steps} current={step} canRun={bound !== undefined} onGo={go} />
-        <p className="about">{STEPS[step].about}</p>
+        <div className="about">
+          <p>{story ?? STEPS[step].about}</p>
+          {story && (step === "read" || step === "choose") && <p className="note">{STEPS[step].about}</p>}
+          {bound && selected && (
+            <WordHelp
+              key={step}
+              words={wordsFor(
+                step,
+                bound,
+                step === "choose" ? options.map(({ plan }) => plan) : [selected.plan],
+                current,
+              )}
+            />
+          )}
+        </div>
 
         {step === "tables" && props.tableBrowser}
 
@@ -243,7 +270,7 @@ export function Workspace(props: Props) {
         {step === "run" && current?.kind === "single" && (
           <RunView
             key={current.id}
-            table={current.table}
+            query={bound!}
             result={current.result}
             speed={speed}
             onSpeedChange={onSpeedChange}
