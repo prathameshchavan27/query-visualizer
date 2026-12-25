@@ -3,15 +3,14 @@
 export interface Stage {
   name: string;
   job: string;
-  ready: boolean;
 }
 
 /** The stages a query passes through, in order. */
 export const stages: readonly Stage[] = [
-  { name: "Parser", job: "Turns SQL text into structured data", ready: true },
-  { name: "Planner", job: "Picks the cheapest way to run it", ready: true },
-  { name: "Engine", job: "Runs it and records every step", ready: true },
-  { name: "Animation", job: "Plays the steps back", ready: true },
+  { name: "Parser", job: "Turns SQL text into structured data" },
+  { name: "Planner", job: "Picks the cheapest way to run it" },
+  { name: "Engine", job: "Runs it and records every step" },
+  { name: "Animation", job: "Plays the steps back" },
 ];
 
 export { findIndexInWrongOrder, findIndexLookups, type IndexLookup } from "./access";

@@ -289,7 +289,6 @@ export function App() {
           <li key={stage.name}>
             <strong>{stage.name}</strong>
             <span>{stage.job}</span>
-            <small>{stage.ready ? "Ready" : "Not built yet"}</small>
           </li>
         ))}
       </ol>
@@ -400,7 +399,50 @@ export function App() {
               <button key={name} className="tab" onClick={() => tryExample(sql, true)}>{name}</button>
             ))}
           </div>
-
+        </section>
+        <div className="output">
+          {current?.kind === "single" && (
+            <RunView
+              key={current.id}
+              table={current.table}
+              result={current.result}
+              speed={speed}
+              onSpeedChange={setSpeed}
+              scrollOnPhone={!active}
+              onClose={close}
+            />
+          )}
+          {current?.kind === "join" && (
+            <JoinView
+              key={current.id}
+              result={current.result}
+              speed={speed}
+              onSpeedChange={setSpeed}
+              scrollOnPhone={!active}
+              onClose={close}
+            />
+          )}
+          {current?.kind === "race" && (
+            <RaceView
+              key={current.id}
+              table={current.table}
+              indexRun={current.indexRun}
+              scanRun={current.scanRun}
+              onClose={close}
+            />
+          )}
+          {!current && (
+            <StorageView
+              key={starts}
+              tables={tables}
+              statisticsOf={statisticsOf}
+              isRemovable={(index) => !builtInIndexes.has(index)}
+              onIndexesChanged={() => setIndexChanges((n) => n + 1)}
+            />
+          )}
+        </div>
+        {/* After the output, so that a phone shows the animation first. */}
+        <section className="analysis">
           {bound && estimate && (
             <EstimatePanel query={bound} estimate={estimate} actual={current && rowsReturned(current)} />
           )}
@@ -427,45 +469,6 @@ export function App() {
             </>
           )}
         </section>
-        <div className="output">
-          {current?.kind === "single" && (
-            <RunView
-              key={current.id}
-              table={current.table}
-              result={current.result}
-              speed={speed}
-              onSpeedChange={setSpeed}
-              onClose={close}
-            />
-          )}
-          {current?.kind === "join" && (
-            <JoinView
-              key={current.id}
-              result={current.result}
-              speed={speed}
-              onSpeedChange={setSpeed}
-              onClose={close}
-            />
-          )}
-          {current?.kind === "race" && (
-            <RaceView
-              key={current.id}
-              table={current.table}
-              indexRun={current.indexRun}
-              scanRun={current.scanRun}
-              onClose={close}
-            />
-          )}
-          {!current && (
-            <StorageView
-              key={starts}
-              tables={tables}
-              statisticsOf={statisticsOf}
-              isRemovable={(index) => !builtInIndexes.has(index)}
-              onIndexesChanged={() => setIndexChanges((n) => n + 1)}
-            />
-          )}
-        </div>
       </div>
     </main>
   );
