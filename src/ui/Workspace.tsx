@@ -15,7 +15,7 @@ import {
   type PlanOption,
   type Query,
 } from "../engine";
-import { addedIndexes, statisticsOf, tables } from "./database";
+import { addedIndexes, addIndexes, statisticsOf, tables } from "./database";
 import { ErrorMessage } from "./ErrorMessage";
 import { EstimatePanel } from "./EstimatePanel";
 import { JoinView } from "./JoinView";
@@ -35,6 +35,8 @@ import { WordHelp } from "./WordHelp";
 import { wordsFor } from "./words";
 import { isPhone } from "./isPhone";
 import { storyChoose, storyRead, storyResult, storyRun } from "./story";
+import { TryNext } from "./TryNext";
+import { ideasFor, type Idea } from "./ideas";
 import type { Speed } from "./usePlayer";
 
 /** The choice that lets the planner decide, other than a plan's id. */
@@ -97,6 +99,11 @@ interface Props {
   tableBrowser?: ReactNode;
   /** Makes the race the main button. */
   raceFirst?: boolean;
+  /** Set to suggest what to do after a run. A challenge must not give its answer away. */
+  tryNext?: {
+    next: { label: string; open: () => void } | null;
+    onIndexesChanged: () => void;
+  };
   /** Set during a challenge, which changes what gets shared. */
   challengeId?: string;
 }
@@ -119,23 +126,37 @@ export function Workspace(props: Props) {
   const current = upToDate ? lastRun : null;
 
   /** Runs the query, or a race, and goes to a step that shows it. */
-  function start(asRace: boolean, step: StepId = "run") {
-    if (!bound || !selected) return;
+  function start(asRace: boolean, step: StepId = "run", method = selected) {
+    if (!bound || !method) return;
     const shared = { id: (lastRun?.id ?? 0) + 1, sql };
     if (asRace && raceIndex) {
       const [indexRun, scanRun] = [executeQuery(bound, raceIndex), executeQuery(bound)];
       onChange({ step, lastRun: { ...shared, kind: "race", table: bound.table, indexRun, scanRun } });
       return;
     }
-    const done = runPlan(bound, selected.plan);
-    const run = { ...shared, planId: planId(selected.plan) };
+    const done = runPlan(bound, method.plan);
+    const run = { ...shared, planId: planId(method.plan) };
     onChange({
       step,
+      // Picking the cheapest is the same as leaving it to the database.
+      ...(method !== selected && { choice: method === options[0] ? AUTOMATIC : run.planId }),
       lastRun:
         done.kind === "join"
           ? { ...run, ...done }
           : { ...run, kind: "single", table: bound.table, result: done.result },
     });
+  }
+
+  function tryIdea(idea: Idea) {
+    if (idea.kind === "race") start(true);
+    else if (idea.kind === "method") {
+      start(false, "run", options.find(({ plan }) => planId(plan) === idea.planId));
+    } else {
+      addIndexes([{ table: bound!.table.name, columns: idea.columns }]);
+      props.tryNext!.onIndexesChanged();
+      // The new method is best seen where the methods are compared.
+      onChange({ step: "choose", choice: AUTOMATIC });
+    }
   }
 
   function go(step: StepId) {
@@ -293,7 +314,15 @@ export function Workspace(props: Props) {
           />
         )}
         {step === "result" && current && bound && selected && estimate && tree && (
-          <ResultStep query={bound} run={current} selected={selected} estimate={estimate} tree={tree} />
+          <ResultStep query={bound} run={current} options={options} selected={selected} estimate={estimate} tree={tree}>
+            {props.tryNext && (
+              <TryNext
+                ideas={ideasFor(bound, options, selected, current)}
+                onTry={tryIdea}
+                next={props.tryNext.next}
+              />
+            )}
+          </ResultStep>
         )}
 
         <div className="step-buttons">

@@ -45,6 +45,11 @@ export function findIndexInWrongOrder(query: BoundQuery): Index | null {
   );
 }
 
+/** Names of the columns that must equal one value, so an index on them could help. */
+export function fixedColumns(query: BoundQuery): string[] {
+  return [...fixedValues(query).keys()].map((column) => query.table.columns[column]!.name);
+}
+
 /**
  * The columns that must equal one value in every result row. Conditions under
  * AND always apply, but those under OR or NOT may not. Joins do not use

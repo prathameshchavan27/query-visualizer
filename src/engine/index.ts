@@ -1,6 +1,6 @@
 // The engine's public entry point. The UI imports only from this file.
 
-export { findIndexInWrongOrder, findIndexLookups, type IndexLookup } from "./access";
+export { findIndexInWrongOrder, findIndexLookups, fixedColumns, type IndexLookup } from "./access";
 export {
   createIndex,
   indexLevels,

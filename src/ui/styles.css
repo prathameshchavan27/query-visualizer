@@ -40,6 +40,7 @@ nav .tab { margin: 0; }
 .output > p { margin: 0; }
 .step-buttons { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
 .step-buttons .tab { margin: 0; }
+.try-next button, .try-next .tab + .tab { max-width: 100%; margin: 0; text-align: left; }
 details { padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); }
 summary { cursor: pointer; font-weight: 600; }
 details > :not(summary) { margin-top: 12px; }
