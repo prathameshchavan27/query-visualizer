@@ -57,7 +57,7 @@ export function RaceView({ table, indexRun, scanRun }: Props) {
         <p className="verdict" aria-live="polite">
           {finished
             ? verdict(indexRun, scanRun, table)
-            : "Both sides read one page per tick. The first to finish wins."}
+            : "Watch which side finishes first."}
         </p>
         <div className="lanes">
           {lane(`Index on ${indexRun.lookup!.index.name}`, indexRun, indexStops)}

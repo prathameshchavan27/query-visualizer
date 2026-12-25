@@ -9,15 +9,15 @@ export const STEPS: Record<StepId, { name: string; about: string }> = {
   },
   read: {
     name: "Read the query",
-    about: "First the database splits your text into parts, to work out what you are asking for.",
+    about: "The database splits your text into parts, to work out what you are asking for.",
   },
   choose: {
     name: "Choose a method",
-    about: "There can be several ways to find the same rows. The database guesses the cost of each one, and picks the cheapest.",
+    about: "There can be several ways to find the same rows. The database guesses what each one costs, and picks the cheapest.",
   },
   run: {
     name: "Run it",
-    about: "Now it does the work. Each square is a page: a block of rows that is always read together.",
+    about: "Now the database does the work.",
   },
   result: {
     name: "What happened",

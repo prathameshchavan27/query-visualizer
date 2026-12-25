@@ -1,4 +1,4 @@
-import { COSTS, type BoundQuery, type PlanOption } from "../engine";
+import type { BoundQuery, PlanOption } from "../engine";
 import { describeCount } from "./describePlan";
 import { formatCost } from "./formatCost";
 import { formatRows } from "./formatEstimate";
@@ -40,10 +40,6 @@ export function PlanPanel({ query, options, selected }: Props) {
           </tbody>
         </table>
       </div>
-      <p className="note">
-        Databases call each method a query plan. Cost measures work, not time. A page read in order costs {COSTS.page}. A page found through an index costs{" "}
-        {COSTS.jump}, because it means jumping around. Each row handled costs {COSTS.row}.
-      </p>
     </>
   );
 }

@@ -1,10 +1,12 @@
 import { useMemo } from "react";
 import type { JoinResult } from "../engine";
 import { Counter } from "./Counter";
-import { describeJoin, describeJoinEnd } from "./describeJoin";
+import { READABLE_RATE } from "./describe";
+import { describeJoin, describeJoinEnd, describeJoinFast } from "./describeJoin";
 import { HashTablePanel } from "./HashTablePanel";
 import { JoinLane } from "./JoinLane";
 import { joinPlaybackAt, nextPhase, nextRow } from "./joinPlayback";
+import { RunDetails } from "./RunDetails";
 import { ResultView } from "./ResultView";
 import { SortedLane } from "./SortedLane";
 import { usePlayer, type Speed } from "./usePlayer";
@@ -28,10 +30,8 @@ interface Props {
 export function JoinView({ result, speed, onSpeedChange }: Props) {
   const { steps, outer, inner, stopped, detail } = result;
   const { seconds, slowest } = SPEEDS[speed];
-  const { position, playing, toggle, seek } = usePlayer(
-    steps.length,
-    Math.max(slowest, steps.length / seconds),
-  );
+  const rate = Math.max(slowest, steps.length / seconds);
+  const { position, playing, toggle, seek } = usePlayer(steps.length, rate);
   const now = useMemo(() => joinPlaybackAt(steps, position), [steps, position]);
   const finished = position === steps.length;
   const sorts = useMemo(() => steps.some((step) => step.kind === "sort"), [steps]);
@@ -60,14 +60,6 @@ export function JoinView({ result, speed, onSpeedChange }: Props) {
             </button>
           )}
           <button className="tab" disabled={finished} onClick={() => seek(steps.length)}>Skip to end</button>
-          <label>
-            Speed{" "}
-            <select value={speed} onChange={(event) => onSpeedChange(event.target.value as Speed)}>
-              {Object.entries(SPEEDS).map(([key, { label }]) => (
-                <option key={key} value={key}>{label}</option>
-              ))}
-            </select>
-          </label>
         </div>
 
         <input
@@ -81,7 +73,16 @@ export function JoinView({ result, speed, onSpeedChange }: Props) {
           onChange={(event) => seek(Number(event.target.value))}
         />
 
-        <dl className="counters">
+        {/* Announced only when paused, or it would talk over itself. */}
+        <p className="now" aria-live={playing ? "off" : "polite"}>
+          {finished
+            ? describeJoinEnd(result)
+            : playing && rate > READABLE_RATE
+              ? describeJoinFast(now, result)
+              : describeJoin(now, result)}
+        </p>
+
+        <RunDetails speeds={SPEEDS} speed={speed} onSpeedChange={onSpeedChange}>
           {detail.method === "nestedLoop" && (
             <Counter name="Outer rows used" value={now.outerRowsKept} of={outer.table.rowCount} />
           )}
@@ -101,12 +102,7 @@ export function JoinView({ result, speed, onSpeedChange }: Props) {
           />
           {detail.method !== "hash" && <Counter name="Matches" value={now.matches} />}
           <Counter name="Rows returned" value={now.rowsReturned} />
-        </dl>
-
-        {/* Announced only when paused, or it would talk over itself. */}
-        <p className="join-note" aria-live={playing ? "off" : "polite"}>
-          {finished ? describeJoinEnd(result) : describeJoin(now, result)}
-        </p>
+        </RunDetails>
 
         <div className="lanes">
           {detail.method === "nestedLoop" && (

@@ -1,13 +1,9 @@
 import { useMemo } from "react";
 import type { BoundQuery, Estimate, PlanNode, PlanOption } from "../engine";
 import { countRows } from "../engine";
-import { describeEnd } from "./describe";
-import { describeJoinEnd } from "./describeJoin";
 import { formatCost } from "./formatCost";
 import { formatRows } from "./formatEstimate";
 import { PlanTree } from "./PlanTree";
-import { playbackAt } from "./playback";
-import { verdict } from "./race";
 import { ResultView } from "./ResultView";
 import { actualCost, toPlanRun, type Run } from "./run";
 
@@ -22,7 +18,6 @@ interface Props {
 /** The rows, and how the guesses compare with what really happened. */
 export function ResultStep({ query, run, selected, estimate, tree }: Props) {
   const planRun = useMemo(() => toPlanRun(run), [run]);
-  const summary = useMemo(() => describeRun(run), [run]);
   const counts = useMemo(() => planRun && countRows(planRun), [planRun]);
   const { columns, rows } = run.kind === "race" ? run.scanRun : run.result;
   const stopped = run.kind === "join" && run.result.stopped !== null;
@@ -30,7 +25,6 @@ export function ResultStep({ query, run, selected, estimate, tree }: Props) {
 
   return (
     <>
-      <p>{summary}</p>
       {cost !== null && (
         <div className="rows">
           <table>
@@ -74,15 +68,4 @@ export function ResultStep({ query, run, selected, estimate, tree }: Props) {
       )}
     </>
   );
-}
-
-function describeRun(run: Run): string {
-  switch (run.kind) {
-    case "single": {
-      const { steps } = run.result;
-      return describeEnd(playbackAt(steps, steps.length), run.result, run.table);
-    }
-    case "join": return describeJoinEnd(run.result);
-    case "race": return verdict(run.indexRun, run.scanRun, run.table);
-  }
 }

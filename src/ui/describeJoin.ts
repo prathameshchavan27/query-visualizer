@@ -1,110 +1,135 @@
 // The sentences shown during a join, one per step.
 
-import type { JoinResult } from "../engine";
+import type { JoinResult, JoinSide, Value } from "../engine";
+import { count, show } from "./describe";
 import type { JoinPlayback } from "./joinPlayback";
-import { count } from "./describe";
 
 const number = (n: number) => n.toLocaleString("en");
+
+/** One steady sentence for while the steps go by quickly. */
+export function describeJoinFast(now: JoinPlayback, { outer, inner, detail }: JoinResult): string {
+  if (now.sorted) return "The matches are in order. Now they are returned.";
+  const matches = `${now.matches === 1 ? "1 match" : `${number(now.matches)} matches`} so far.`;
+  switch (detail.method) {
+    case "nestedLoop":
+      return `Comparing rows of ${outer.name} with every row of ${inner.name}. ${matches}`;
+    case "hash":
+      return now.probing
+        ? `Looking up rows of ${outer.name} in the buckets. ${matches}`
+        : `Putting rows of ${inner.name} into buckets. ${count(now.rowsHashed, "row")} so far.`;
+    case "merge":
+      return now.sidesSorted < 2
+        ? `Reading and sorting ${now.sidesSorted === 0 ? outer.name : inner.name}.`
+        : `Walking down both sorted lists. ${matches}`;
+  }
+}
 
 export function describeJoin(now: JoinPlayback, { outer, inner, detail }: JoinResult): string {
   const step = now.current;
   if (!step) return "Ready to start.";
   switch (step.kind) {
     case "readOuterPage":
-      return `Loaded page ${step.page} of ${outer.name}.`;
+      return `Read page ${step.page} of ${outer.name}.`;
     case "readInnerPage":
       return detail.method === "nestedLoop"
-        ? `Loaded page ${step.page} of ${inner.name}. It stays in memory for the next outer rows.`
-        : `Loaded page ${step.page} of ${inner.name}.`;
-    case "pickOuterRow": {
-      const row = `row ${step.slot + 1} on page ${step.page} of ${outer.name}`;
+        ? `Read page ${step.page} of ${inner.name}. It stays in memory, so it is read only once.`
+        : `Read page ${step.page} of ${inner.name}.`;
+    case "pickOuterRow":
       return step.kept
-        ? `Took ${row}. Now compare it with every row of ${inner.name}.`
-        : `Skipped ${row}: it fails a condition, so there is no need to look at ${inner.name}.`;
-    }
+        ? `Take this row of ${outer.name}, and compare it with every row of ${inner.name}.`
+        : `Skip this row of ${outer.name}. It fails a condition, so nothing in ${inner.name} can change that.`;
     case "compare":
-      return `Compared with row ${step.slot + 1} on page ${step.page} of ${inner.name}: ${step.matched ? "a match" : "no match"}.`;
+      return step.matched
+        ? `This row of ${inner.name} is a match.`
+        : `This row of ${inner.name} is not a match.`;
 
     case "hashInnerRow": {
-      if (!step.place) return `Skipped row ${step.slot + 1} of ${inner.name}: it can never match.`;
-      const { key, bucket } = keyIn(detail, step.place.bucket, step.place.entry);
-      return `Hashed ${key}: it belongs in bucket ${bucket}.`;
+      if (!step.place || detail.method !== "hash") return `Skip this row of ${inner.name}, because it can never match.`;
+      const { bucket, entry } = step.place;
+      return `This row of ${inner.name} has ${show(detail.buckets[bucket]![entry]!.key)}, so it goes in bucket ${number(bucket)}.`;
     }
     case "startProbe":
       return detail.method === "hash"
-        ? `The hash table is ready: ${count(now.rowsHashed, "row")} of ${inner.name} are in ${number(detail.buckets.length)} buckets. Now look up each row of ${outer.name}.`
+        ? `The buckets are ready, and hold ${count(now.rowsHashed, "row")} of ${inner.name}. Now look up each row of ${outer.name}.`
         : "";
     case "probeOuterRow": {
       if (detail.method !== "hash" || step.bucket === null) {
-        return `Skipped row ${step.slot + 1} of ${outer.name}: it can never match.`;
+        return `Skip this row of ${outer.name}, because it can never match.`;
       }
-      const entries = detail.buckets[step.bucket]!.length;
-      const look = `Hashed the key of row ${step.slot + 1} of ${outer.name}: look in bucket ${number(step.bucket)}`;
-      return entries === 0
-        ? `${look}. It is empty, so there is no match.`
-        : `${look}, which holds ${count(entries, "row")}.`;
+      const key = show(keyAt(outer, detail.keyNames.outer, step));
+      const bucket = number(step.bucket);
+      return detail.buckets[step.bucket]!.length === 0
+        ? `This row of ${outer.name} has ${key}. Bucket ${bucket} is empty, so there is no match.`
+        : `This row of ${outer.name} has ${key}, so any match must be in bucket ${bucket}.`;
     }
-    case "compareEntry":
-      return step.matched
-        ? `Compared with entry ${step.entry + 1} in the bucket: a match.`
-        : `Compared with entry ${step.entry + 1} in the bucket: no match. It only shares the bucket.`;
+    case "compareEntry": {
+      if (step.matched) return "The row in the bucket has the same value: a match.";
+      const { page, slot } = now.outer;
+      const sameKey =
+        detail.method === "hash" && now.bucket !== null && page !== null && slot !== null &&
+        detail.buckets[now.bucket.id]![step.entry]!.key === keyAt(outer, detail.keyNames.outer, { page, slot });
+      return sameKey
+        ? "The values are the same, but another condition fails."
+        : "This row has a different value. It only shares the bucket.";
+    }
 
     case "sortSide": {
       const side = step.side === "outer" ? outer : inner;
-      return `Sorted ${count(step.rowCount, "row")} of ${side.name} by key, using ${count(step.comparisons, "comparison")}.`;
+      const key = detail.method === "merge" ? detail.keyNames[step.side] : "";
+      return `Sorted ${count(step.rowCount, "row")} of ${side.name} by ${key}. That took ${count(step.comparisons, "comparison")}.`;
     }
     case "compareSorted": {
       if (detail.method !== "merge") return "";
-      const a = detail.sorted.outer[step.outer]!.key;
-      const b = detail.sorted.inner[step.inner]!.key;
-      if (step.order < 0) return `${a} comes before ${b}, so move down ${outer.name}.`;
-      if (step.order > 0) return `${a} comes after ${b}, so move down ${inner.name}.`;
+      const a = show(detail.sorted.outer[step.outer]!.key);
+      const b = show(detail.sorted.inner[step.inner]!.key);
+      if (step.order < 0) return `${a} comes before ${b}, so move down the list of ${outer.name}.`;
+      if (step.order > 0) return `${a} comes after ${b}, so move down the list of ${inner.name}.`;
       return step.matched
-        ? `Both keys are ${a}: a match. Check the next row of ${inner.name} too.`
-        : `Both keys are ${a}, but another condition fails.`;
+        ? `Both lists are at ${a}: a match. The next row of ${inner.name} may match too.`
+        : `Both lists are at ${a}, but another condition fails.`;
     }
 
     case "sort":
-      return `Sorted ${count(step.rowCount, "matching pair")}, using ${count(step.comparisons, "comparison")}.`;
+      return `Put the ${count(step.rowCount, "matching pair")} in order.`;
     case "returnRow":
-      return `Joined the two rows and returned result row ${number(now.rowsReturned)}.`;
+      return `Joined the two rows and added them to the result. That makes ${number(now.rowsReturned)}.`;
   }
 }
 
-function keyIn(detail: JoinResult["detail"], bucket: number, entry: number) {
-  const key = detail.method === "hash" ? detail.buckets[bucket]![entry]!.key : null;
-  return { key, bucket: number(bucket) };
+function keyAt({ table }: JoinSide, column: string, at: { page: number; slot: number }): Value {
+  return table.pages[at.page]!.rows[at.slot]![table.columns.findIndex(({ name }) => name === column)]!;
 }
 
+/** What the whole join did. */
 export function describeJoinEnd(result: JoinResult): string {
-  const { inner, outerRowsKept, comparisons, stopped, rows, steps, detail } = result;
+  const { outer, inner, outerRowsKept, comparisons, stopped, rows, steps, detail } = result;
   const nested = detail.method === "nestedLoop";
 
   if (stopped) {
     const needed = count(stopped.comparisons, "comparison");
     const full = nested
-      ? `The full join needs ${number(stopped.outerRows)} outer rows × ${number(inner.table.rowCount)} inner rows = ${needed}.`
-      : `The full join needs at least ${needed}, because so many rows share the same key.`;
-    const text = `Stopped after ${count(comparisons, "comparison")}. ${full}`;
-    return rows.length > 0 ? `${text} The result below is only the start.` : text;
+      ? `Comparing ${count(stopped.outerRows, "row")} of ${outer.name} with ${count(inner.table.rowCount, "row")} of ${inner.name} takes ${needed}.`
+      : `The full join takes at least ${needed}, because so many rows share the same value.`;
+    const text = `Stopped after ${count(comparisons, "comparison")}, because this would take too long. ${full}`;
+    return rows.length > 0 ? `${text} The rows shown are only the start.` : text;
   }
 
+  const found = `Found ${count(rows.length, "row")}`;
   if (nested) {
-    const all = outerRowsKept * inner.table.rowCount;
-    return comparisons < all
-      ? `Finished early after ${count(comparisons, "comparison")}, because LIMIT was reached.`
-      : `Finished: ${count(outerRowsKept, "outer row")} × ${count(inner.table.rowCount, "inner row")} = ${count(all, "comparison")}.`;
+    return comparisons < outerRowsKept * inner.table.rowCount
+      ? `${found} after ${count(comparisons, "comparison")}, then stopped early because of LIMIT.`
+      : `${found} by comparing ${count(outerRowsKept, "row")} of ${outer.name} with ${count(inner.table.rowCount, "row")} of ${inner.name}. That is ${count(comparisons, "comparison")}.`;
   }
 
   const loop = result.complete
     ? `A nested loop needs ${number(result.nestedLoopComparisons)}.`
-    : "It ended early, because LIMIT was reached.";
+    : "It stopped early because of LIMIT.";
   if (detail.method === "hash") {
-    return `Finished: read no page more than once, with ${count(comparisons, "comparison")}. ${loop}`;
+    return `${found} with ${count(comparisons, "comparison")}, because each row looked in only one bucket. ${loop}`;
   }
   const sorting = steps.reduce(
     (sum, step) => sum + (step.kind === "sortSide" ? step.comparisons : 0),
     0,
   );
-  return `Finished: ${count(sorting, "comparison")} to sort, then ${number(comparisons)} to merge. ${loop}`;
+  return `${found} with ${count(sorting, "comparison")} to sort the tables, and ${number(comparisons)} to walk down them. ${loop}`;
 }
