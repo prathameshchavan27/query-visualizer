@@ -18,7 +18,7 @@ export function ComparisonTable({ query, mine, other }: Props) {
     <section>
       <h2>Compared with another method</h2>
       <p>{describeComparison(mine, other)}</p>
-      <div className="rows">
+      <div className="rows compared">
         <table>
           <thead>
             <tr>

@@ -21,26 +21,29 @@ h1 { margin: 0; font-size: 1.75rem; }
 header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-bottom: 28px; }
 header p { margin: 4px 0 0; color: var(--muted); }
 nav { display: flex; flex-wrap: wrap; gap: 6px; }
-nav .tab { margin: 0; }
 .tab[aria-current] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+
+.welcome { margin-bottom: 28px; padding: 20px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.welcome h2 { font-size: 1.25rem; }
+.welcome p { margin: 0; line-height: 1.5; }
+.welcome div { display: flex; flex-wrap: wrap; gap: 8px; }
 
 .question { display: grid; gap: 8px; }
 .question select { width: 100%; padding: 10px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); }
 .steps { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.steps .tab { display: grid; gap: 2px; width: 100%; height: 100%; margin: 0; padding: 8px 10px; font-size: 0.9rem; text-align: left; align-content: start; }
+.steps .tab { display: grid; gap: 2px; width: 100%; height: 100%; padding: 8px 10px; font-size: 0.9rem; text-align: left; align-content: start; }
 .steps small { font-weight: 400; }
 .about { display: grid; gap: 8px; }
 .about > p { margin: 0; line-height: 1.5; }
 .about > p:not(.note) { font-size: 1.15rem; }
 .words { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 0.9rem; }
 .words span { color: var(--muted); }
-.words .tab { margin: 0; padding: 3px 10px; font-weight: 400; border-style: dashed; }
+.words .tab { padding: 3px 10px; font-weight: 400; border-style: dashed; }
 .words .tab[aria-expanded="true"] { border-style: solid; border-color: var(--accent); }
 .words p { flex-basis: 100%; margin: 4px 0 0; padding: 10px 14px; line-height: 1.5; background: var(--panel); border-left: 3px solid var(--accent); }
 .output > p { margin: 0; }
 .step-buttons { display: flex; flex-wrap: wrap; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
-.step-buttons .tab { margin: 0; }
-.try-next button, .try-next .tab + .tab { max-width: 100%; margin: 0; text-align: left; }
+.try-next button { max-width: 100%; text-align: left; }
 details { padding: 10px 14px; background: var(--panel); border: 1px solid var(--line); }
 summary { cursor: pointer; font-weight: 600; }
 details > :not(summary) { margin-top: 12px; }
@@ -95,7 +98,7 @@ button:disabled { opacity: 0.5; cursor: not-allowed; }
 
 .storage-head { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: space-between; }
 .tab { padding: 6px 12px; color: var(--text); background: none; border: 1px solid var(--line); }
-.tab + .tab { margin-left: 6px; }
+[role="group"] { display: flex; flex-wrap: wrap; gap: 6px; }
 .tab[aria-pressed="true"] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 section > p { margin: 0; }
 .note { margin: 0; font-size: 0.9rem; color: var(--muted); }
@@ -163,7 +166,6 @@ h3 { margin: 0; font-size: 0.95rem; }
 .plans small { display: block; margin-top: 2px; color: var(--muted); }
 td.wrap { white-space: normal; overflow-wrap: anywhere; }
 .examples { display: flex; flex-wrap: wrap; gap: 6px; }
-.examples .tab, .run .tab { margin: 0; }
 
 .challenge { display: grid; gap: 10px; padding: 16px; background: var(--panel); border: 2px solid var(--accent); }
 .challenge p { margin: 0; }
@@ -179,7 +181,7 @@ td.wrap { white-space: normal; overflow-wrap: anywhere; }
 
 .player { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .player button { padding: 6px 12px; border: 1px solid transparent; }
-.player .tab { margin: 0; border-color: var(--line); }
+.player .tab { border-color: var(--line); }
 .player button:first-child { min-width: 5.5em; }
 details label { display: block; font-size: 0.9rem; font-weight: 400; }
 details label select { padding: 5px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); }
@@ -206,9 +208,17 @@ th { position: sticky; top: 0; background: var(--panel); }
   main { padding: 20px 16px; }
   header { margin-bottom: 20px; }
   .workspace { grid-template-columns: minmax(0, 1fr); }
+  /* The steps are below, so leave room to see them. */
+  textarea { height: 135px; }
   .steps { grid-auto-flow: row; grid-template-columns: 1fr 1fr; }
   /* Big enough for a thumb. */
   button, select { min-height: 44px; }
+  details { padding-block: 0; }
+  details[open] { padding-bottom: 14px; }
+  summary { padding: 13px 0; }
+  summary + * { margin-top: 0; }
+  .compared th { white-space: normal; }
+  .compared th, .compared td { padding-inline: 8px; }
   input[type="range"] { height: 44px; }
   .counters { grid-template-columns: 1fr 1fr; }
   .lanes { gap: 14px; }
