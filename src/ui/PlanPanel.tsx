@@ -1,4 +1,5 @@
 import { COSTS, type BoundQuery, type PlanOption } from "../engine";
+import { formatCost } from "./formatCost";
 import { formatRows } from "./formatEstimate";
 import { planId, planName } from "./planNames";
 
@@ -34,15 +35,15 @@ export function PlanPanel({ query, options, selected, actualCost }: Props) {
                     {formatRows(option.pages + option.jumps)} pages, {formatRows(option.rows)} rows handled
                   </small>
                 </td>
-                <td className="integer">{format(option.cost)}</td>
+                <td className="integer">{formatCost(option.cost)}</td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <p aria-live="polite">
-        Estimated cost: <strong>{format(selected.cost)}</strong>
-        {actualCost !== null && <>. Actual: <strong>{format(actualCost)}</strong></>}
+        Estimated cost: <strong>{formatCost(selected.cost)}</strong>
+        {actualCost !== null && <>. Actual: <strong>{formatCost(actualCost)}</strong></>}
       </p>
       <p className="note">
         A page read in order costs {COSTS.page}. A page found through an index costs{" "}
@@ -50,9 +51,4 @@ export function PlanPanel({ query, options, selected, actualCost }: Props) {
       </p>
     </>
   );
-}
-
-/** Small costs keep a decimal, so that close plans can be told apart. */
-function format(value: number): string {
-  return value.toLocaleString("en", { maximumFractionDigits: value < 100 ? 1 : 0 });
 }
