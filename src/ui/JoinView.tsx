@@ -8,7 +8,6 @@ import { joinPlaybackAt, nextPhase, nextRow } from "./joinPlayback";
 import { ResultView } from "./ResultView";
 import { SortedLane } from "./SortedLane";
 import { usePlayer, type Speed } from "./usePlayer";
-import { useScrollToOnPhone } from "./useScrollToOnPhone";
 
 // A long join plays in a fixed time. A short one plays slowly enough to read.
 const SPEEDS = {
@@ -23,13 +22,10 @@ interface Props {
   result: JoinResult;
   speed: Speed;
   onSpeedChange: (speed: Speed) => void;
-  /** Off during a challenge, where the verdict is what matters. */
-  scrollOnPhone: boolean;
-  onClose: () => void;
 }
 
 /** Replays a join, with one lane for each table. */
-export function JoinView({ result, speed, onSpeedChange, scrollOnPhone, onClose }: Props) {
+export function JoinView({ result, speed, onSpeedChange }: Props) {
   const { steps, outer, inner, stopped, detail } = result;
   const { seconds, slowest } = SPEEDS[speed];
   const { position, playing, toggle, seek } = usePlayer(
@@ -39,7 +35,6 @@ export function JoinView({ result, speed, onSpeedChange, scrollOnPhone, onClose 
   const now = useMemo(() => joinPlaybackAt(steps, position), [steps, position]);
   const finished = position === steps.length;
   const sorts = useMemo(() => steps.some((step) => step.kind === "sort"), [steps]);
-  const top = useScrollToOnPhone(scrollOnPhone);
 
   // Finish on the pair behind the last result row. Sorted rows come from
   // anywhere, so show the pair behind each of those too.
@@ -47,11 +42,8 @@ export function JoinView({ result, speed, onSpeedChange, scrollOnPhone, onClose 
 
   return (
     <>
-      <section ref={top}>
-        <div className="storage-head">
-          <h2>{TITLES[detail.method]}{sorts && ", then sort"}</h2>
-          <button className="tab" onClick={onClose}>Browse tables</button>
-        </div>
+      <section>
+        <h2>{TITLES[detail.method]}{sorts && ", then sort"}</h2>
 
         <div className="player">
           <button onClick={toggle}>{playing ? "Pause" : finished ? "Replay" : "Play"}</button>

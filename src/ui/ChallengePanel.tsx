@@ -2,8 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { judge, type Baseline, type Challenge, type Verdict } from "../engine";
 import { addedIndexes } from "./database";
 import { formatCost } from "./formatCost";
-import { isPhone } from "./useScrollToOnPhone";
-import { toPlanRun, type Run } from "./Workspace";
+import { isPhone } from "./isPhone";
+import { toPlanRun, type Run } from "./run";
 
 interface Props {
   challenge: Challenge;
@@ -18,7 +18,7 @@ interface Props {
 }
 
 const RULES = {
-  index: "Add one index and leave the query as it is. Use + Add index under Tables.",
+  index: "Add one index and leave the query as it is. Use + Add index in the Tables step.",
   query: "Rewrite the query so that it returns the same rows. Do not add an index.",
 };
 
@@ -100,7 +100,7 @@ function describeVerdict(verdict: Verdict | null, { fix, goal }: Challenge, { co
       return "The query has changed. This challenge must be solved with an index alone.";
     case "tooManyIndexes":
       return fix === "index"
-        ? "Only one index is allowed. Remove the others under Tables."
-        : "No new indexes are allowed here. Remove yours under Tables.";
+        ? "Only one index is allowed. Remove the others in the Tables step."
+        : "No new indexes are allowed here. Remove yours in the Tables step.";
   }
 }

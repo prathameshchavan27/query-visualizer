@@ -9,7 +9,6 @@ import { indexPageClass, nextPagePosition, playbackAt, tablePageClass } from "./
 import { ResultView } from "./ResultView";
 import { RowsTable } from "./RowsTable";
 import { usePlayer, type Speed } from "./usePlayer";
-import { useScrollToOnPhone } from "./useScrollToOnPhone";
 
 const SPEEDS = {
   slow: { label: "Row by row", rowsPerSecond: 8, shortRun: 0.5 },
@@ -26,13 +25,10 @@ interface Props {
   result: QueryResult;
   speed: Speed;
   onSpeedChange: (speed: Speed) => void;
-  /** Off during a challenge, where the verdict is what matters. */
-  scrollOnPhone: boolean;
-  onClose: () => void;
 }
 
 /** Replays a finished run, and shows the result rows as they are found. */
-export function RunView({ table, result, speed, onSpeedChange, scrollOnPhone, onClose }: Props) {
+export function RunView({ table, result, speed, onSpeedChange }: Props) {
   const { steps } = result;
   const player = usePlayer(steps.length, stepsPerSecond(speed, result));
   const { position, playing } = player;
@@ -54,18 +50,14 @@ export function RunView({ table, result, speed, onSpeedChange, scrollOnPhone, on
       now.lastReturned ?? (lookup && beingRead)
     : !now.sorted && now.current?.kind !== "readIndexPage" && beingRead;
 
-  const top = useScrollToOnPhone(scrollOnPhone);
 
   return (
     <>
-      <section ref={top}>
-        <div className="storage-head">
-          <h2>
-            {lookup ? `Index search on ${lookup.index.name}` : `Full scan of ${table.name}`}
-            {sorts && ", then sort"}
-          </h2>
-          <button className="tab" onClick={onClose}>Browse tables</button>
-        </div>
+      <section>
+        <h2>
+          {lookup ? `Index search on ${lookup.index.name}` : `Full scan of ${table.name}`}
+          {sorts && ", then sort"}
+        </h2>
 
         <div className="player">
           <button onClick={player.toggle}>

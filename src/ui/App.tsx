@@ -8,8 +8,9 @@ import { QuestionMenu } from "./QuestionMenu";
 import { questions } from "./questions";
 import { loadSolved, saveSolved } from "./solvedChallenges";
 import { StorageView } from "./StorageView";
+import { CHALLENGE_STEPS, LEARN_STEPS } from "./steps";
 import type { Speed } from "./usePlayer";
-import { AUTOMATIC, Workspace, type Work } from "./Workspace";
+import { newWork, Workspace, type Work } from "./Workspace";
 
 interface ActiveChallenge {
   challenge: Challenge;
@@ -19,6 +20,11 @@ interface ActiveChallenge {
 function openChallenge(id: string): ActiveChallenge {
   const challenge = challenges.find((c) => c.id === id)!;
   return { challenge, baseline: measureBaseline(challenge, tables, statisticsOf) };
+}
+
+/** A challenge starts where its fix is made. */
+function firstWork(challenge?: Challenge): Work {
+  return newWork(challenge?.sql ?? "", challenge?.fix === "index" ? "tables" : "read");
 }
 
 // What the address asks for. A new link in the same tab reloads the page.
@@ -32,27 +38,31 @@ type Tab = keyof typeof TABS;
 
 export function App() {
   const [tab, setTab] = useState<Tab>(openedChallenge ? "challenges" : "learn");
-  const [learning, setLearning] = useState<Work>({
-    sql: opened?.kind === "query" ? opened.sql : questions[0]!.sql,
-    choice: (opened?.kind === "query" && opened.plan) || AUTOMATIC,
-  });
+  const [learning, setLearning] = useState(
+    opened?.kind === "query"
+      ? newWork(opened.sql, "read", opened.plan ?? undefined)
+      : newWork(questions[0]!.sql),
+  );
   const [active, setActive] = useState(openedChallenge);
-  const [attempt, setAttempt] = useState<Work>({
-    sql: openedChallenge?.challenge.sql ?? "",
-    choice: AUTOMATIC,
-  });
+  const [attempt, setAttempt] = useState(() => firstWork(openedChallenge?.challenge));
   // Goes up when a challenge starts, so that its panel and tables start fresh.
   const [starts, setStarts] = useState(0);
   const [solved, setSolved] = useState(loadSolved);
   // Kept here because each run gets a new player, which would forget it.
   const [speed, setSpeed] = useState<Speed>("normal");
-  const [, setIndexChanges] = useState(0);
+
+  /** After the indexes change, an old run no longer shows what would happen. */
+  function forgetRuns() {
+    setLearning((work) => ({ ...work, lastRun: undefined }));
+    setAttempt((work) => ({ ...work, lastRun: undefined }));
+  }
 
   function startChallenge(id: string) {
     removeAddedIndexes();
+    forgetRuns();
     const next = openChallenge(id);
     setActive(next);
-    setAttempt({ sql: next.challenge.sql, choice: AUTOMATIC });
+    setAttempt(firstWork(next.challenge));
     setStarts((n) => n + 1);
   }
 
@@ -71,7 +81,7 @@ export function App() {
       tables={tables}
       statisticsOf={statisticsOf}
       isRemovable={(index) => !isBuiltIn(index)}
-      onIndexesChanged={() => setIndexChanges((n) => n + 1)}
+      onIndexesChanged={forgetRuns}
     />
   );
 
@@ -103,13 +113,7 @@ export function App() {
           speed={speed}
           onSpeedChange={setSpeed}
           raceFirst={raceFirst}
-          onBrowseTables={() => setTab("tables")}
-          idle={
-            <p className="empty">
-              Press <strong>{raceFirst ? "Race index against full scan" : "Run query"}</strong> to
-              watch the database answer this query.
-            </p>
-          }
+          steps={LEARN_STEPS}
           header={() => (
             <>
               {location.hash.length > 1 && !opened && (
@@ -117,7 +121,7 @@ export function App() {
               )}
               <QuestionMenu
                 sql={learning.sql}
-                onPick={({ sql }) => setLearning({ sql, choice: AUTOMATIC })}
+                onPick={({ sql }) => setLearning(newWork(sql))}
               />
             </>
           )}
@@ -132,8 +136,8 @@ export function App() {
           speed={speed}
           onSpeedChange={setSpeed}
           challengeId={active.challenge.id}
-          onBrowseTables={() => setAttempt((work) => ({ ...work, lastRun: undefined }))}
-          idle={tableBrowser}
+          steps={CHALLENGE_STEPS}
+          tableBrowser={tableBrowser}
           header={(run) => (
             <ChallengePanel
               key={starts}

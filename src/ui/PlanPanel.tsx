@@ -1,4 +1,5 @@
 import { COSTS, type BoundQuery, type PlanOption } from "../engine";
+import { describeCount } from "./describePlan";
 import { formatCost } from "./formatCost";
 import { formatRows } from "./formatEstimate";
 import { planId, planName } from "./planNames";
@@ -8,19 +9,13 @@ interface Props {
   /** Cheapest first. */
   options: readonly PlanOption[];
   selected: PlanOption;
-  /** What the selected plan really cost, once it has run to the end. */
-  actualCost: number | null;
 }
 
 /** Lists every way to run the query, with what each is expected to cost. */
-export function PlanPanel({ query, options, selected, actualCost }: Props) {
+export function PlanPanel({ query, options, selected }: Props) {
   return (
     <>
       <h2>Methods compared</h2>
-      <p className="note">
-        A database can often find the same rows in several ways, and picks the cheapest. Databases
-        call each one a query plan.
-      </p>
       <div className="rows plans">
         <table>
           <thead>
@@ -36,7 +31,7 @@ export function PlanPanel({ query, options, selected, actualCost }: Props) {
                   {planName(option.plan, query)}
                   {i === 0 && options.length > 1 && <strong> (cheapest)</strong>}
                   <small>
-                    {formatRows(option.pages + option.jumps)} pages, {formatRows(option.rows)} rows handled
+                    Reads {formatRows(option.pages + option.jumps)} pages and handles {describeCount({ rows: option.rows })}
                   </small>
                 </td>
                 <td className="integer">{formatCost(option.cost)}</td>
@@ -45,12 +40,8 @@ export function PlanPanel({ query, options, selected, actualCost }: Props) {
           </tbody>
         </table>
       </div>
-      <p aria-live="polite">
-        Estimated cost: <strong>{formatCost(selected.cost)}</strong>
-        {actualCost !== null && <>. Actual: <strong>{formatCost(actualCost)}</strong></>}
-      </p>
       <p className="note">
-        A page read in order costs {COSTS.page}. A page found through an index costs{" "}
+        Databases call each method a query plan. Cost measures work, not time. A page read in order costs {COSTS.page}. A page found through an index costs{" "}
         {COSTS.jump}, because it means jumping around. Each row handled costs {COSTS.row}.
       </p>
     </>
