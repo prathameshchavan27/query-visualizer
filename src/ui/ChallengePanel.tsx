@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Baseline, Challenge, Verdict } from "../engine";
 import { formatCost } from "./formatCost";
+import { isPhone } from "./useScrollToOnPhone";
 
 interface Props {
   challenge: Challenge;
@@ -28,6 +29,9 @@ export function ChallengePanel({ challenge, baseline, verdict, onStartAgain, onL
     // In braces, because newer browsers return a promise, which React rejects.
     panel.current?.scrollIntoView({ block: "nearest" });
   }, []);
+  useEffect(() => {
+    if (verdict && isPhone()) panel.current?.scrollIntoView();
+  }, [verdict]);
 
   return (
     <div className="challenge" ref={panel}>

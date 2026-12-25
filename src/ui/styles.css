@@ -32,9 +32,10 @@ header p { margin: 4px 0 24px; color: var(--muted); }
 .stages li { display: grid; gap: 4px; align-content: start; padding: 14px 16px; }
 .stages li + li { border-left: 1px solid var(--line); }
 .stages span { font-size: 0.9rem; }
-.stages small { color: var(--muted); }
 
-.workspace { display: grid; grid-template-columns: 2fr 3fr; gap: 24px; }
+.workspace { display: grid; grid-template: auto 1fr / 2fr 3fr; gap: 24px; }
+.output { grid-area: 1 / 2 / span 2; }
+.analysis { grid-area: 2 / 1; }
 .output { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 label, h2 { margin: 0; font-size: 1rem; font-weight: 600; }
@@ -186,9 +187,18 @@ th { position: sticky; top: 0; background: var(--panel); }
 .row-current td { box-shadow: inset 0 2px var(--accent), inset 0 -2px var(--accent); }
 
 @media (max-width: 720px) {
-  .stages, .workspace { grid-template-columns: 1fr; }
+  main { padding: 20px 16px; }
+  header p { margin-bottom: 16px; }
+  .stages { grid-template-columns: 1fr 1fr; }
+  .stages li { padding: 10px 12px; }
+  .workspace { grid-template: none / minmax(0, 1fr); }
+  .output, .analysis { grid-area: auto; }
+  /* Big enough for a thumb. */
+  button, select { min-height: 44px; }
+  input[type="range"] { height: 44px; }
   .counters { grid-template-columns: 1fr 1fr; }
   .lanes { gap: 14px; }
   .lane .rows { max-height: 220px; }
-  .stages li + li { border-left: 0; border-top: 1px solid var(--line); }
+  .stages li:nth-child(3) { border-left: 0; }
+  .stages li:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }

@@ -23,11 +23,13 @@ interface Props {
   result: JoinResult;
   speed: Speed;
   onSpeedChange: (speed: Speed) => void;
+  /** Off during a challenge, where the verdict is what matters. */
+  scrollOnPhone: boolean;
   onClose: () => void;
 }
 
 /** Replays a join, with one lane for each table. */
-export function JoinView({ result, speed, onSpeedChange, onClose }: Props) {
+export function JoinView({ result, speed, onSpeedChange, scrollOnPhone, onClose }: Props) {
   const { steps, outer, inner, stopped, detail } = result;
   const { seconds, slowest } = SPEEDS[speed];
   const { position, playing, toggle, seek } = usePlayer(
@@ -37,7 +39,7 @@ export function JoinView({ result, speed, onSpeedChange, onClose }: Props) {
   const now = useMemo(() => joinPlaybackAt(steps, position), [steps, position]);
   const finished = position === steps.length;
   const sorts = useMemo(() => steps.some((step) => step.kind === "sort"), [steps]);
-  const top = useScrollToOnPhone();
+  const top = useScrollToOnPhone(scrollOnPhone);
 
   // Finish on the pair behind the last result row. Sorted rows come from
   // anywhere, so show the pair behind each of those too.

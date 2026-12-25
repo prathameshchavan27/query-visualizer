@@ -26,11 +26,13 @@ interface Props {
   result: QueryResult;
   speed: Speed;
   onSpeedChange: (speed: Speed) => void;
+  /** Off during a challenge, where the verdict is what matters. */
+  scrollOnPhone: boolean;
   onClose: () => void;
 }
 
 /** Replays a finished run, and shows the result rows as they are found. */
-export function RunView({ table, result, speed, onSpeedChange, onClose }: Props) {
+export function RunView({ table, result, speed, onSpeedChange, scrollOnPhone, onClose }: Props) {
   const { steps } = result;
   const player = usePlayer(steps.length, stepsPerSecond(speed, result));
   const { position, playing } = player;
@@ -52,7 +54,7 @@ export function RunView({ table, result, speed, onSpeedChange, onClose }: Props)
       now.lastReturned ?? (lookup && beingRead)
     : !now.sorted && now.current?.kind !== "readIndexPage" && beingRead;
 
-  const top = useScrollToOnPhone();
+  const top = useScrollToOnPhone(scrollOnPhone);
 
   return (
     <>
