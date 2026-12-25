@@ -2,7 +2,9 @@
 
 Write a SQL query and watch what a database does to answer it: every page it reads, every index it searches and every row it compares.
 
-![A race to find one user: the index has finished after 3 pages, and the full scan is still going after 96](docs/screenshot.jpg)
+**[Try it in your browser](https://prathameshchavan27.github.io/query-visualizer/)**
+
+[![A race to find one user: the index has finished after 3 pages, and the full scan is still going after 96](docs/screenshot.jpg)](https://prathameshchavan27.github.io/query-visualizer/)
 
 It is a small database engine written from scratch in TypeScript. Everything runs in your browser, with no server.
 
