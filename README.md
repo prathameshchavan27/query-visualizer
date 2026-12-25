@@ -11,6 +11,8 @@ npm install
 npm run dev
 ```
 
+The tests also run about 3,000 random queries in both this engine and SQLite, and check that the answers match. They use the SQLite built into Node, so they need Node 22.16 or newer.
+
 Other commands: `npm test`, `npm run typecheck`, `npm run build`.
 
 ## Structure
