@@ -1,21 +1,59 @@
 # Query Visualizer
 
-See what a database does to answer a SQL query, step by step.
+Write a SQL query and watch what a database does to answer it: every page it reads, every index it searches and every row it compares.
 
-**Status:** early development. `SELECT` with `WHERE`, `ORDER BY` and `LIMIT` runs on one table, using a full scan or a B-tree index. `JOIN` combines two tables with a nested loop, a hash join or a merge join, and you can switch between them to compare the work. A planner estimates the cost of every plan and picks the cheapest, unless you choose one yourself. You can add your own indexes, on one column or several. A race runs both side by side, including cases where the index loses. You can replay every page read and row check. Under Storage, **Practice tree** is a small B-tree where you can insert numbers and watch pages split. Statistics about each column give an estimate of how many rows a query will return, before it runs. The chosen plan is also drawn as a tree, with estimated and real row counts at each step. Five "Fix this slow query" challenges ask you to add the right index or rewrite a query, and check your answer. You can copy a link to a challenge, or to your own query with its indexes.
+![A hash join between users and orders, partway through its animation](docs/screenshot.jpg)
 
-## Run it
+It is a small database engine written from scratch in TypeScript. Everything runs in your browser, with no server.
+
+## What you can do
+
+- **Replay a query** step by step, or drag the slider to any point.
+- **Race an index against a full scan**, including cases where the index loses.
+- **Compare three join methods**: nested loop, hash and merge.
+- **See how the planner decides.** It estimates the cost of every plan from statistics, then picks the cheapest. A plan tree shows estimated and real row counts, so you can see where a guess went wrong.
+- **Add your own indexes**, on one column or several.
+- **Watch a B-tree split** as you insert numbers into a practice tree.
+- **Fix five slow queries** by adding the right index or rewriting the query.
+- **Share a link** to a query, with its indexes, or to a challenge.
+
+## How it works
+
+```
+SQL text → parser → planner → engine → recorded steps → animation
+```
+
+| Part | What it does |
+|---|---|
+| Storage | Keeps rows in 4 KB pages, because databases read whole pages and not single rows |
+| B-tree index | Finds a key in a few page reads, and splits pages as it grows |
+| Planner | Estimates rows from common values and ranges, and uses PostgreSQL's default cost ratios |
+| Engine | Runs the query and records each step |
+| Animation | Works out the screen from the recorded steps, so it can jump to any point |
+
+The engine in `src/engine` contains no browser code. The React screen in `src/ui` uses it only through `src/engine/index.ts`. A library, `pgsql-ast-parser`, reads the SQL grammar. The rest of the engine is written for this project.
+
+## How it is tested
+
+Each test run makes about 3,000 random queries, runs every possible plan for each one, and checks the answers against **SQLite**, a real database. To check the tests themselves, I added 12 bugs on purpose, and they caught all 12.
+
+## What it supports
+
+`SELECT` with `WHERE`, `ORDER BY`, `LIMIT` and one inner `JOIN`, plus `AND`, `OR`, `NOT`, `IS NULL` and comparisons.
+
+It does not support `GROUP BY`, subqueries or changing data. Joins do not use indexes yet, and a join stops after 200,000 comparisons. Costs are estimates of work, not time in seconds.
+
+## Run it yourself
+
+You need Node 22.16 or newer.
 
 ```bash
 npm install
 npm run dev
 ```
 
-The tests also run about 3,000 random queries in both this engine and SQLite, and check that the answers match. They use the SQLite built into Node, so they need Node 22.16 or newer.
-
-Other commands: `npm test`, `npm run typecheck`, `npm run build`.
-
-## Structure
-
-- `src/engine`: the query engine. Plain TypeScript with no browser code, so it can also run on a server.
-- `src/ui`: the React screen. It imports the engine only through `src/engine/index.ts`.
+| Command | What it does |
+|---|---|
+| `npm test` | Runs all the tests |
+| `npm run typecheck` | Checks the types |
+| `npm run build` | Builds the site into `dist` |
