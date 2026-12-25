@@ -18,7 +18,7 @@ interface Props {
 export function PlanTree({ query, tree, counts }: Props) {
   return (
     <>
-      <h2>Plan as a tree</h2>
+      <h2>Steps of this method</h2>
       <p className="note">
         Read it from the bottom up. Each step passes its rows to the one above.
       </p>

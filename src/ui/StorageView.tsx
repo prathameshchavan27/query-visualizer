@@ -32,7 +32,7 @@ export function StorageView({ tables, statisticsOf, isRemovable, onIndexesChange
   return (
     <section>
       <div className="storage-head">
-        <h2>Storage</h2>
+        <h2>Tables</h2>
         <div role="group" aria-label="Table">
           {tables.map((t) => (
             <button

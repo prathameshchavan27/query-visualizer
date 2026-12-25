@@ -1,13 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import type { Baseline, Challenge, Verdict } from "../engine";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { judge, type Baseline, type Challenge, type Verdict } from "../engine";
+import { addedIndexes } from "./database";
 import { formatCost } from "./formatCost";
 import { isPhone } from "./useScrollToOnPhone";
+import { toPlanRun, type Run } from "./Workspace";
 
 interface Props {
   challenge: Challenge;
   baseline: Baseline;
-  /** Null until the query has run. */
-  verdict: Verdict | null;
+  /** The run on screen, if there is one. */
+  run: Run | null;
+  onSolved: () => void;
   onStartAgain: () => void;
   onLeave: () => void;
   /** Null on the last challenge. */
@@ -15,13 +18,25 @@ interface Props {
 }
 
 const RULES = {
-  index: "Add one index and leave the query as it is. Use + Add index under Storage.",
+  index: "Add one index and leave the query as it is. Use + Add index under Tables.",
   query: "Rewrite the query so that it returns the same rows. Do not add an index.",
 };
 
-export function ChallengePanel({ challenge, baseline, verdict, onStartAgain, onLeave, onNext }: Props) {
+export function ChallengePanel(props: Props) {
+  const { challenge, baseline, run, onSolved, onStartAgain, onLeave, onNext } = props;
   const [hintsShown, setHintsShown] = useState(0);
   const { name, story, fix, goal, hints } = challenge;
+
+  // Indexes cannot change while a run is on screen, so counting them here is safe.
+  const verdict = useMemo(() => {
+    const planRun = toPlanRun(run);
+    if (!run || !planRun) return null;
+    return judge(challenge, baseline, { sql: run.sql, run: planRun, indexesAdded: addedIndexes().length });
+  }, [challenge, baseline, run]);
+  const isSolved = verdict?.kind === "solved";
+  useEffect(() => {
+    if (isSolved) onSolved();
+  }, [isSolved, onSolved]);
 
   // The button that starts a challenge is further down the page.
   const panel = useRef<HTMLDivElement>(null);
@@ -64,7 +79,7 @@ export function ChallengePanel({ challenge, baseline, verdict, onStartAgain, onL
           </button>
         )}
         <button className="tab" onClick={onStartAgain}>Start again</button>
-        <button className="tab" onClick={onLeave}>Leave challenge</button>
+        <button className="tab" onClick={onLeave}>All challenges</button>
       </div>
     </div>
   );
@@ -78,14 +93,14 @@ function describeVerdict(verdict: Verdict | null, { fix, goal }: Challenge, { co
     case "tooSlow":
       return `Right rows, but it cost ${formatCost(verdict.cost)}. The goal is ${formatCost(goal)}.`;
     case "stopped":
-      return "This plan was stopped because it needs too many comparisons.";
+      return "This method was stopped because it needs too many comparisons.";
     case "wrongRows":
       return "This does not return the same columns and rows as the original query.";
     case "queryChanged":
       return "The query has changed. This challenge must be solved with an index alone.";
     case "tooManyIndexes":
       return fix === "index"
-        ? "Only one index is allowed. Remove the others under Storage."
-        : "No new indexes are allowed here. Remove yours under Storage.";
+        ? "Only one index is allowed. Remove the others under Tables."
+        : "No new indexes are allowed here. Remove yours under Tables.";
   }
 }
