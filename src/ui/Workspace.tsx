@@ -68,6 +68,22 @@ export function newWork(sql: string, step: StepId = "read", choice = AUTOMATIC):
   return { sql, step, choice };
 }
 
+/** A race that is ready to play, for a query that has an index to use. */
+export function raceWork(sql: string): Work {
+  const query = bindQuery(parseQuery(sql), tables);
+  const lookup = indexToRace(planQuery(query, statisticsOf));
+  return { ...newWork(sql, "run"), lastRun: { id: 1, sql, ...race(query, lookup!) } };
+}
+
+function race(query: BoundQuery, lookup: IndexLookup) {
+  return {
+    kind: "race" as const,
+    table: query.table,
+    indexRun: executeQuery(query, lookup),
+    scanRun: executeQuery(query),
+  };
+}
+
 interface Check {
   query?: Query;
   bound?: BoundQuery;
@@ -130,8 +146,7 @@ export function Workspace(props: Props) {
     if (!bound || !method) return;
     const shared = { id: (lastRun?.id ?? 0) + 1, sql };
     if (asRace && raceIndex) {
-      const [indexRun, scanRun] = [executeQuery(bound, raceIndex), executeQuery(bound)];
-      onChange({ step, lastRun: { ...shared, kind: "race", table: bound.table, indexRun, scanRun } });
+      onChange({ step, lastRun: { ...shared, ...race(bound, raceIndex) } });
       return;
     }
     const done = runPlan(bound, method.plan);
