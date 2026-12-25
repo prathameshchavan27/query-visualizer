@@ -1,17 +1,18 @@
 import { useMemo } from "react";
-import type { QueryResult, Table } from "../engine";
+import type { BoundQuery, QueryResult } from "../engine";
 import { Counter } from "./Counter";
-import { describe, describeEnd } from "./describe";
+import { describe, describeEnd, describeFast, READABLE_RATE } from "./describe";
 import { IndexPageView } from "./IndexPageView";
 import { IndexTree } from "./IndexTree";
 import { PageMap } from "./PageMap";
 import { indexPageClass, nextPagePosition, playbackAt, tablePageClass } from "./playback";
+import { RunDetails } from "./RunDetails";
 import { ResultView } from "./ResultView";
 import { RowsTable } from "./RowsTable";
 import { usePlayer, type Speed } from "./usePlayer";
 
 const SPEEDS = {
-  slow: { label: "Row by row", rowsPerSecond: 8, shortRun: 0.5 },
+  slow: { label: "Row by row", rowsPerSecond: 2, shortRun: 0.5 },
   normal: { label: "Normal", pagesPerSecond: 20, shortRun: 1 },
   fast: { label: "Fast", pagesPerSecond: 100, shortRun: 3 },
 };
@@ -21,16 +22,18 @@ const SHORT_RUN_STEPS = 12;
 const MIN_SECONDS = 1.5;
 
 interface Props {
-  table: Table;
+  query: BoundQuery;
   result: QueryResult;
   speed: Speed;
   onSpeedChange: (speed: Speed) => void;
 }
 
 /** Replays a finished run, and shows the result rows as they are found. */
-export function RunView({ table, result, speed, onSpeedChange }: Props) {
+export function RunView({ query, result, speed, onSpeedChange }: Props) {
+  const { table } = query;
   const { steps } = result;
-  const player = usePlayer(steps.length, stepsPerSecond(speed, result));
+  const rate = stepsPerSecond(speed, result);
+  const player = usePlayer(steps.length, rate);
   const { position, playing } = player;
   const now = useMemo(() => playbackAt(steps, position), [steps, position]);
   const finished = position === steps.length;
@@ -49,7 +52,6 @@ export function RunView({ table, result, speed, onSpeedChange }: Props) {
     ? // An index search with no result still shows the row it rejected.
       now.lastReturned ?? (lookup && beingRead)
     : !now.sorted && now.current?.kind !== "readIndexPage" && beingRead;
-
 
   return (
     <>
@@ -79,14 +81,6 @@ export function RunView({ table, result, speed, onSpeedChange }: Props) {
           <button className="tab" disabled={finished} onClick={() => player.seek(steps.length)}>
             Skip to end
           </button>
-          <label>
-            Speed{" "}
-            <select value={speed} onChange={(event) => onSpeedChange(event.target.value as Speed)}>
-              {Object.entries(SPEEDS).map(([key, { label }]) => (
-                <option key={key} value={key}>{label}</option>
-              ))}
-            </select>
-          </label>
         </div>
 
         <input
@@ -100,7 +94,16 @@ export function RunView({ table, result, speed, onSpeedChange }: Props) {
           onChange={(event) => player.seek(Number(event.target.value))}
         />
 
-        <dl className="counters">
+        {/* Announced only when paused, or it would talk over itself. */}
+        <p className="now" aria-live={playing ? "off" : "polite"}>
+          {finished
+            ? describeEnd(now, result, table)
+            : playing && rate > READABLE_RATE
+              ? describeFast(now, query)
+              : describe(now, result, query)}
+        </p>
+
+        <RunDetails speeds={SPEEDS} speed={speed} onSpeedChange={onSpeedChange}>
           {lookup && (
             <Counter
               name="Index pages read"
@@ -112,7 +115,7 @@ export function RunView({ table, result, speed, onSpeedChange }: Props) {
           <Counter name="Rows checked" value={now.rowsChecked} of={table.rowCount} />
           {!lookup && <Counter name="Rows matched" value={now.rowsFound} />}
           <Counter name="Rows returned" value={now.rowsReturned} />
-        </dl>
+        </RunDetails>
 
         {lookup && <IndexTree index={lookup.index} classOf={indexPageClass(now, finished)} />}
         {lookup && <small className="note">Table</small>}
@@ -124,10 +127,6 @@ export function RunView({ table, result, speed, onSpeedChange }: Props) {
           <li><span />Not read</li>
         </ul>
 
-        {/* Announced only when paused, or it would talk over itself. */}
-        <p className="note" aria-live={playing ? "off" : "polite"}>
-          {finished ? describeEnd(now, result, table) : describe(now, result)}
-        </p>
         {lookup && now.indexPage && !shown && !now.sorted && (
           <IndexPageView
             index={lookup.index}

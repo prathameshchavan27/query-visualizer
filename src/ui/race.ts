@@ -21,13 +21,14 @@ export function verdict(indexRun: QueryResult, scanRun: QueryResult, table: Tabl
   const { indexPagesRead: indexPages, pagesRead: tablePages } = indexRun;
   const scanPages = scanRun.pagesRead;
   const total = indexPages + tablePages;
+  const pages = (n: number) => `${n.toLocaleString("en")} ${n === 1 ? "page" : "pages"}`;
   if (total < scanPages) {
-    const times = scanPages / total;
-    const ratio = times >= 2 ? `${Math.floor(times)} times fewer pages` : "fewer pages";
-    return `The index wins, with ${ratio}. It led straight to the few table pages that hold a match.`;
+    return `The index wins: it read ${pages(total)}, and the full scan read ${scanPages.toLocaleString("en")}. The index led straight to the pages with a match.`;
   }
-  if (total === scanPages) return "A tie: both read the same number of pages.";
-  return scanPages < table.pages.length
-    ? `The full scan wins. It found enough rows early and stopped, while the index had ${indexPages} pages of its own to read.`
-    : `The full scan wins. The matches are spread over ${tablePages} of ${table.pages.length} table pages, so the index saved little and added ${indexPages} pages of its own.`;
+  if (total === scanPages) return `A tie: both read ${pages(total)}.`;
+  if (scanPages < table.pages.length) {
+    return `The full scan wins: it found enough rows after ${pages(scanPages)} and stopped. The index had to read ${pages(indexPages)} of its own first.`;
+  }
+  const spread = tablePages === table.pages.length ? `all ${pages(tablePages)}` : `${tablePages} of the ${pages(table.pages.length)}`;
+  return `The full scan wins. The matching rows are spread over ${spread}, so the index had to read those as well as ${pages(indexPages)} of its own.`;
 }

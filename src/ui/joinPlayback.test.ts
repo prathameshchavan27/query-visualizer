@@ -43,13 +43,13 @@ test("the inner loop starts again for each outer row", () => {
 test("sentences for skipped rows, full joins, LIMIT and joins that stop", () => {
   const one = join("SELECT o.id FROM users u JOIN orders o ON o.user_id = u.id WHERE u.id = 2");
   expect(describeJoin(joinPlaybackAt(one.steps, 2), one)).toBe(
-    "Skipped row 1 on page 0 of u: it fails a condition, so there is no need to look at o.",
+    "Skip this row of u. It fails a condition, so nothing in o can change that.",
   );
-  expect(describeJoinEnd(one)).toBe("Finished: 1 outer row × 50,000 inner rows = 50,000 comparisons.");
-  expect(describeJoinEnd(small)).toContain("LIMIT was reached");
+  expect(describeJoinEnd(one)).toBe("Found 8 rows by comparing 1 row of u with 50,000 rows of o. That is 50,000 comparisons.");
+  expect(describeJoinEnd(small)).toBe("Found 3 rows after 11 comparisons, then stopped early because of LIMIT.");
   const all = join("SELECT o.id FROM users u JOIN orders o ON o.user_id = u.id");
   expect(describeJoinEnd(all)).toContain(
-    "Stopped after 200,000 comparisons. The full join needs 10,000 outer rows × 50,000 inner rows = 500,000,000",
+    "Comparing 10,000 rows of u with 50,000 rows of o takes 500,000,000 comparisons.",
   );
 });
 
@@ -62,7 +62,7 @@ test("a hash join: build, then probe", () => {
   const built = joinPlaybackAt(run.steps, probe);
   expect(built).toMatchObject({ rowsHashed: 5, probing: true, comparisons: 0, bucket: null });
   expect(built.bucketsFilled.size).toBe(run.detail.buckets.filter((b) => b.length > 0).length);
-  expect(describeJoin(built, run)).toContain("5 rows of c are in 8 buckets");
+  expect(describeJoin(built, run)).toContain("hold 5 rows of c");
 
   const first = joinPlaybackAt(run.steps, nextRow(run.steps, probe));
   expect(first.outer).toMatchObject({ page: 0, slot: 0 });
@@ -70,10 +70,10 @@ test("a hash join: build, then probe", () => {
   const end = joinPlaybackAt(run.steps, run.steps.length);
   expect(end).toMatchObject({ comparisons: run.comparisons, outerRowsKept: 10_000, rowsReturned: 10_000 });
   expect(describeJoinEnd(run)).toBe(
-    "Finished: read no page more than once, with 10,000 comparisons. A nested loop needs 50,000.",
+    "Found 10,000 rows with 10,000 comparisons, because each row looked in only one bucket. A nested loop needs 50,000.",
   );
   const limited = join(`${EVERYONE} LIMIT 3`, "hash");
-  expect(describeJoinEnd(limited)).toContain("It ended early");
+  expect(describeJoinEnd(limited)).toContain("It stopped early because of LIMIT");
 });
 
 test("a merge join: sort both sides, then walk down them", () => {
@@ -82,8 +82,8 @@ test("a merge join: sort both sides, then walk down them", () => {
   expect(joinPlaybackAt(run.steps, sorted)).toMatchObject({ sidesSorted: 2, place: null, comparisons: 0 });
   const first = joinPlaybackAt(run.steps, sorted + 1);
   expect(first.place).toMatchObject({ outer: 0, inner: 0 });
-  expect(describeJoin(first, run)).toContain("Both keys are Delhi");
+  expect(describeJoin(first, run)).toContain("Both lists are at Delhi: a match");
   const end = joinPlaybackAt(run.steps, run.steps.length);
   expect(end).toMatchObject({ comparisons: run.comparisons, rowsReturned: 10_000 });
-  expect(describeJoinEnd(run)).toContain("to sort");
+  expect(describeJoinEnd(run)).toContain("to sort the tables");
 });
