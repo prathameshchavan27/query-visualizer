@@ -10,7 +10,9 @@ import { loadSolved, saveSolved } from "./solvedChallenges";
 import { StorageView } from "./StorageView";
 import { CHALLENGE_STEPS, LEARN_STEPS } from "./steps";
 import type { Speed } from "./usePlayer";
-import { newWork, Workspace, type Work } from "./Workspace";
+import { load, save } from "./storage";
+import { Welcome } from "./Welcome";
+import { newWork, raceWork, Workspace, type Work } from "./Workspace";
 
 interface ActiveChallenge {
   challenge: Challenge;
@@ -26,6 +28,10 @@ function openChallenge(id: string): ActiveChallenge {
 function firstWork(challenge?: Challenge): Work {
   return newWork(challenge?.sql ?? "", challenge?.fix === "index" ? "tables" : "read");
 }
+
+const WELCOMED = "welcomed";
+/** What the welcome plays: an index finding one user by id. */
+const EXAMPLE = questions[1]!.sql;
 
 // What the address asks for. A new link in the same tab reloads the page.
 const opened = readLink(location.hash, tables, challenges);
@@ -45,6 +51,8 @@ export function App() {
   );
   const [active, setActive] = useState(openedChallenge);
   const [attempt, setAttempt] = useState(() => firstWork(openedChallenge?.challenge));
+  // A link already has something to show.
+  const [welcome, setWelcome] = useState(() => !opened && load(WELCOMED) !== true);
   // Goes up when a challenge starts, so that its panel and tables start fresh.
   const [starts, setStarts] = useState(0);
   const [solved, setSolved] = useState(loadSolved);
@@ -55,6 +63,11 @@ export function App() {
   function forgetRuns() {
     setLearning((work) => ({ ...work, lastRun: undefined }));
     setAttempt((work) => ({ ...work, lastRun: undefined }));
+  }
+
+  function closeWelcome() {
+    setWelcome(false);
+    save(WELCOMED, true);
   }
 
   function startChallenge(id: string) {
@@ -116,10 +129,23 @@ export function App() {
         </nav>
       </header>
 
+      {tab === "learn" && welcome && (
+        <Welcome
+          onWatch={() => {
+            closeWelcome();
+            setLearning(raceWork(EXAMPLE));
+          }}
+          onClose={closeWelcome}
+        />
+      )}
       {tab === "learn" && (
         <Workspace
           work={learning}
-          onChange={(change) => setLearning((work) => ({ ...work, ...change }))}
+          onChange={(change) => {
+            // Someone who runs a query has found their own way.
+            if (change.lastRun && welcome) closeWelcome();
+            setLearning((work) => ({ ...work, ...change }));
+          }}
           speed={speed}
           onSpeedChange={setSpeed}
           raceFirst={raceFirst}

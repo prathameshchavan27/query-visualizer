@@ -2,16 +2,27 @@
 
 Write a SQL query and watch what a database does to answer it: every page it reads, every index it searches and every row it compares.
 
-![A hash join between users and orders, partway through its animation](docs/screenshot.jpg)
+![A race to find one user: the index has finished after 3 pages, and the full scan is still going after 96](docs/screenshot.jpg)
 
 It is a small database engine written from scratch in TypeScript. Everything runs in your browser, with no server.
+
+## How a query is explained
+
+Every query goes through four steps, each described in plain words:
+
+1. **Read the query**: what you are asking for.
+2. **Choose a method**: the ways to find the rows, and what each should cost.
+3. **Run it**: the animation.
+4. **What happened**: what it took, how another method compares, and what to try next.
+
+Words such as page, index and cost are explained where they are used.
 
 ## What you can do
 
 - **Replay a query** step by step, or drag the slider to any point.
 - **Race an index against a full scan**, including cases where the index loses.
 - **Compare three join methods**: nested loop, hash and merge.
-- **See how the planner decides.** It estimates the cost of every plan from statistics, then picks the cheapest. A plan tree shows estimated and real row counts, so you can see where a guess went wrong.
+- **See how the planner decides.** It estimates the cost of every method from statistics, then picks the cheapest. You can choose another one and see what it really costs. A tree of steps shows estimated and real row counts, so you can see where a guess went wrong.
 - **Add your own indexes**, on one column or several.
 - **Watch a B-tree split** as you insert numbers into a practice tree.
 - **Fix five slow queries** by adding the right index or rewriting the query.
@@ -35,7 +46,7 @@ The engine in `src/engine` contains no browser code. The React screen in `src/ui
 
 ## How it is tested
 
-Each test run makes about 3,000 random queries, runs every possible plan for each one, and checks the answers against **SQLite**, a real database. To check the tests themselves, I added 12 bugs on purpose, and they caught all 12.
+Each test run makes about 3,000 random queries, runs every method that fits each one, and checks the answers against **SQLite**, a real database. To check the tests themselves, I added 12 bugs on purpose, and they caught all 12.
 
 ## What it supports
 
