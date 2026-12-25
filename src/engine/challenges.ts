@@ -54,7 +54,7 @@ export const challenges: readonly Challenge[] = [
     fix: "index",
     goal: 80,
     hints: [
-      "Look at the plan tree. How many rows does each condition keep on its own?",
+      "Look at the steps of this method. How many rows does each condition keep on its own?",
       "Neither column is enough alone, but one index can hold more than one column.",
     ],
   },

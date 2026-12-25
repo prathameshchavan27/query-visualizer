@@ -18,20 +18,20 @@
 body { margin: 0; }
 main { max-width: 1100px; margin: 0 auto; padding: 32px 20px; }
 h1 { margin: 0; font-size: 1.75rem; }
-header p { margin: 4px 0 24px; color: var(--muted); }
+header { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; margin-bottom: 28px; }
+header p { margin: 4px 0 0; color: var(--muted); }
+nav { display: flex; flex-wrap: wrap; gap: 6px; }
+nav .tab { margin: 0; }
+.tab[aria-current] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
 
-.stages {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  margin: 0 0 24px;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--line);
-  background: var(--panel);
-}
-.stages li { display: grid; gap: 4px; align-content: start; padding: 14px 16px; }
-.stages li + li { border-left: 1px solid var(--line); }
-.stages span { font-size: 0.9rem; }
+.question { display: grid; gap: 8px; }
+.question select { width: 100%; padding: 10px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); }
+.empty { margin: 0; padding: 48px 24px; text-align: center; color: var(--muted); border: 1px dashed var(--line); }
+.challenge-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 16px; margin: 8px 0 0; padding: 0; list-style: none; }
+.challenge-list li { display: flex; flex-direction: column; gap: 8px; padding: 16px; background: var(--panel); border: 1px solid var(--line); }
+.challenge-list p { margin: 0; }
+.challenge-list button { margin-top: auto; }
+.solved { color: var(--accent); }
 
 .workspace { display: grid; grid-template: auto 1fr / 2fr 3fr; gap: 24px; }
 .output { grid-area: 1 / 2 / span 2; }
@@ -188,9 +188,7 @@ th { position: sticky; top: 0; background: var(--panel); }
 
 @media (max-width: 720px) {
   main { padding: 20px 16px; }
-  header p { margin-bottom: 16px; }
-  .stages { grid-template-columns: 1fr 1fr; }
-  .stages li { padding: 10px 12px; }
+  header { margin-bottom: 20px; }
   .workspace { grid-template: none / minmax(0, 1fr); }
   .output, .analysis { grid-area: auto; }
   /* Big enough for a thumb. */
@@ -199,6 +197,4 @@ th { position: sticky; top: 0; background: var(--panel); }
   .counters { grid-template-columns: 1fr 1fr; }
   .lanes { gap: 14px; }
   .lane .rows { max-height: 220px; }
-  .stages li:nth-child(3) { border-left: 0; }
-  .stages li:nth-child(n + 3) { border-top: 1px solid var(--line); }
 }

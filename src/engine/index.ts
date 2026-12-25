@@ -1,18 +1,5 @@
 // The engine's public entry point. The UI imports only from this file.
 
-export interface Stage {
-  name: string;
-  job: string;
-}
-
-/** The stages a query passes through, in order. */
-export const stages: readonly Stage[] = [
-  { name: "Parser", job: "Turns SQL text into structured data" },
-  { name: "Planner", job: "Picks the cheapest way to run it" },
-  { name: "Engine", job: "Runs it and records every step" },
-  { name: "Animation", job: "Plays the steps back" },
-];
-
 export { findIndexInWrongOrder, findIndexLookups, type IndexLookup } from "./access";
 export {
   createIndex,

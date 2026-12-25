@@ -16,12 +16,16 @@ interface Props {
 export function PlanPanel({ query, options, selected, actualCost }: Props) {
   return (
     <>
-      <h2>Plans compared</h2>
+      <h2>Methods compared</h2>
+      <p className="note">
+        A database can often find the same rows in several ways, and picks the cheapest. Databases
+        call each one a query plan.
+      </p>
       <div className="rows plans">
         <table>
           <thead>
             <tr>
-              <th>Plan</th>
+              <th>Method</th>
               <th className="integer">Cost</th>
             </tr>
           </thead>
