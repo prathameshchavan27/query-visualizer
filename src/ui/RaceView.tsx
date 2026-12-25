@@ -5,7 +5,6 @@ import { PageMap } from "./PageMap";
 import { indexPageClass, playbackAt, tablePageClass } from "./playback";
 import { pageStops, verdict } from "./race";
 import { ResultView } from "./ResultView";
-import { useScrollToOnPhone } from "./useScrollToOnPhone";
 import { usePlayer } from "./usePlayer";
 
 const RACE_SECONDS = 8;
@@ -15,10 +14,9 @@ interface Props {
   table: Table;
   indexRun: QueryResult;
   scanRun: QueryResult;
-  onClose: () => void;
 }
 
-export function RaceView({ table, indexRun, scanRun, onClose }: Props) {
+export function RaceView({ table, indexRun, scanRun }: Props) {
   const indexStops = useMemo(() => pageStops(indexRun.steps), [indexRun]);
   const scanStops = useMemo(() => pageStops(scanRun.steps), [scanRun]);
   const total = Math.max(indexStops.length, scanStops.length) - 1;
@@ -31,7 +29,6 @@ export function RaceView({ table, indexRun, scanRun, onClose }: Props) {
     () => JSON.stringify(indexRun.rows) === JSON.stringify(scanRun.rows),
     [indexRun, scanRun],
   );
-  const top = useScrollToOnPhone();
 
   const lane = (name: string, run: QueryResult, stops: number[]) => (
     <Lane name={name} table={table} run={run} stops={stops} ticks={ticks} total={total} />
@@ -39,11 +36,8 @@ export function RaceView({ table, indexRun, scanRun, onClose }: Props) {
 
   return (
     <>
-      <section ref={top}>
-        <div className="storage-head">
-          <h2>Race: one page read at a time</h2>
-          <button className="tab" onClick={onClose}>Browse tables</button>
-        </div>
+      <section>
+        <h2>Race: one page read at a time</h2>
         <div className="player">
           <button onClick={toggle}>{playing ? "Pause" : finished ? "Replay" : "Play"}</button>
           <button className="tab" disabled={ticks === 0} onClick={() => seek(ticks - 1)}>Back</button>

@@ -6,12 +6,10 @@ import { formatRows, formatShare } from "./formatEstimate";
 interface Props {
   query: BoundQuery;
   estimate: Estimate;
-  /** Rows the query really returned, once it has run to the end. */
-  actual: number | null;
 }
 
 /** Shows the guess made from statistics, one condition at a time. */
-export function EstimatePanel({ query, estimate, actual }: Props) {
+export function EstimatePanel({ query, estimate }: Props) {
   const { candidates, parts, returned } = estimate;
   const { join } = query;
   const names = columnNames(query);
@@ -19,7 +17,7 @@ export function EstimatePanel({ query, estimate, actual }: Props) {
   let left = candidates;
   return (
     <>
-      <h2>Estimate before running</h2>
+      <h2>How many rows to expect</h2>
       <div className="rows">
         <table>
           <thead>
@@ -57,10 +55,6 @@ export function EstimatePanel({ query, estimate, actual }: Props) {
           </tbody>
         </table>
       </div>
-      <p aria-live="polite">
-        Estimated: <strong>{formatRows(returned)}</strong>
-        {actual !== null && <>. Actual: <strong>{actual.toLocaleString("en")}</strong></>}
-      </p>
     </>
   );
 }
