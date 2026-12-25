@@ -66,7 +66,7 @@ export function createSampleTables(): Table[] {
 }
 
 /** A small repeatable random number generator (mulberry32). */
-function seededRandom(seed: number): () => number {
+export function seededRandom(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;
