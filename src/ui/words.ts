@@ -8,7 +8,7 @@ export const WORDS = {
   page: "A block of 4 KB that holds many rows. A database always reads whole pages, so reading fewer pages means less work.",
   index: "A sorted list of a column's values that says where each row is, like the index at the back of a book.",
   "full scan": "Reading a whole table, page by page, and checking every row.",
-  cost: "A guess of how much work a method takes. It is not a time. Reading a page costs 1, jumping to a page through an index costs 4, and handling a row costs 0.01.",
+  cost: "How much work a method takes: a guess before the run, and the real number after it. It is not a time. Reading a page costs 1, jumping to a page through an index costs 4, and handling a row costs 0.01.",
   "query plan": "The name databases use for a method. Each row in this table is one query plan.",
   "root and leaves": "An index is a tree of pages. Every search starts at the root, the page at the top. The leaves, at the bottom, say where the rows are.",
   join: "Putting rows from two tables together when they match, such as an order and the user who made it.",

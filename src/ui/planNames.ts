@@ -18,3 +18,11 @@ export function planName(plan: Plan, query: BoundQuery): string {
     case "merge": return "Merge join";
   }
 }
+
+/** A method's name inside a sentence. */
+export function inSentence(plan: Plan): string {
+  if (plan.kind === "scan") {
+    return plan.lookup ? `the index on ${plan.lookup.index.columnNames.join(", ")}` : "a full scan";
+  }
+  return { nestedLoop: "a nested loop", hash: "a hash join", merge: "a merge join" }[plan.method];
+}

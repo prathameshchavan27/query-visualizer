@@ -1,11 +1,12 @@
 // The large sentence at the top of each step, written for the query on screen.
 
 import type { BoundQuery, Plan, PlanOption } from "../engine";
+import { rivalOf } from "./compareMethods";
 import { describeWork } from "./describe";
 import { describeJoinEnd } from "./describeJoin";
 import { columnNames } from "./describePlan";
 import { formatCondition } from "./formatCondition";
-import { planId } from "./planNames";
+import { inSentence } from "./planNames";
 import { verdict } from "./race";
 import type { Run } from "./run";
 
@@ -42,14 +43,6 @@ export function storyRead(query: BoundQuery): string {
   }
   if (limit !== null) text += ` Stop after ${limit === 1 ? "1 row" : `${limit.toLocaleString("en")} rows`}.`;
   return text;
-}
-
-/** A method's name inside a sentence. */
-function inSentence(plan: Plan): string {
-  if (plan.kind === "scan") {
-    return plan.lookup ? `the index on ${plan.lookup.index.columnNames.join(", ")}` : "a full scan";
-  }
-  return { nestedLoop: "a nested loop", hash: "a hash join", merge: "a merge join" }[plan.method];
 }
 
 function sidesOf(plan: Extract<Plan, { kind: "join" }>, query: BoundQuery) {
@@ -89,9 +82,7 @@ export function storyChoose(
   if (selected !== cheapest) {
     return `You chose ${name(selected)}. The database would pick ${name(cheapest)}, ${compare(cheapest, selected)}. ${how}`;
   }
-  // The same join with the tables swapped is a less interesting rival.
-  const kind = ({ plan }: PlanOption) => (plan.kind === "join" ? plan.method : planId(plan));
-  const rival = options.find((option) => kind(option) !== kind(selected)) ?? options[1]!;
+  const rival = rivalOf(options, selected)!;
   return `The database picks ${name(selected)}, ${compare(selected, rival)} than ${name(rival)}. ${how}`;
 }
 

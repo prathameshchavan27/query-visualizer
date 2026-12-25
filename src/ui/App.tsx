@@ -73,6 +73,16 @@ export function App() {
     saveSolved(next);
   }
 
+  /** The next question, or the challenges after the last one. Null for people's own queries. */
+  function whatIsNext() {
+    const at = questions.findIndex(({ sql }) => sql === learning.sql);
+    if (at === -1) return null;
+    const next = questions[at + 1];
+    return next
+      ? { label: `Next question: ${next.label}`, open: () => setLearning(newWork(next.sql)) }
+      : { label: "Try the challenges", open: () => setTab("challenges") };
+  }
+
   const raceFirst = questions.find(({ sql }) => sql === learning.sql)?.race ?? false;
   const nextChallenge = active && challenges[challenges.indexOf(active.challenge) + 1];
   const tableBrowser = (
@@ -114,6 +124,7 @@ export function App() {
           onSpeedChange={setSpeed}
           raceFirst={raceFirst}
           steps={LEARN_STEPS}
+          tryNext={{ next: whatIsNext(), onIndexesChanged: forgetRuns }}
           header={() => (
             <>
               {location.hash.length > 1 && !opened && (
