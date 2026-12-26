@@ -1,11 +1,16 @@
 import { challenges } from "../engine";
+import { AccountPanel } from "./AccountPanel";
+import type { Solved } from "./solvedChallenges";
+import type { AccountControls } from "./useAccount";
 
 interface Props {
-  solved: ReadonlySet<string>;
+  solved: Solved;
   onStart: (id: string) => void;
+  /** Null when the app has no accounts. */
+  account: AccountControls | null;
 }
 
-export function ChallengeList({ solved, onStart }: Props) {
+export function ChallengeList({ solved, onStart, account }: Props) {
   return (
     <section>
       <h2>Fix a slow query</h2>
@@ -26,6 +31,7 @@ export function ChallengeList({ solved, onStart }: Props) {
           </li>
         ))}
       </ul>
+      {account && <AccountPanel {...account} solved={solved} />}
     </section>
   );
 }

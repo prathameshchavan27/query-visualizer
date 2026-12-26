@@ -1,14 +1,16 @@
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { challenges, measureBaseline, type Baseline, type Challenge } from "../engine";
+import { returned } from "./account";
 import { ChallengeList } from "./ChallengeList";
 import { ChallengePanel } from "./ChallengePanel";
 import { addIndexes, isBuiltIn, removeAddedIndexes, statisticsOf, tables } from "./database";
 import { readLink } from "./link";
 import { QuestionMenu } from "./QuestionMenu";
 import { questions } from "./questions";
-import { loadSolved, saveSolved } from "./solvedChallenges";
+import { addSolved, loadSolved, saveSolved, type Answer, type Solved } from "./solvedChallenges";
 import { StorageView } from "./StorageView";
 import { CHALLENGE_STEPS, LEARN_STEPS } from "./steps";
+import { useAccount } from "./useAccount";
 import type { Speed } from "./usePlayer";
 import { load, save } from "./storage";
 import { Welcome } from "./Welcome";
@@ -43,7 +45,7 @@ const TABS = { learn: "Learn", challenges: "Challenges", tables: "Explore tables
 type Tab = keyof typeof TABS;
 
 export function App() {
-  const [tab, setTab] = useState<Tab>(openedChallenge ? "challenges" : "learn");
+  const [tab, setTab] = useState<Tab>(openedChallenge || returned ? "challenges" : "learn");
   const [learning, setLearning] = useState(
     opened?.kind === "query"
       ? newWork(opened.sql, "read", opened.plan ?? undefined)
@@ -56,6 +58,15 @@ export function App() {
   // Goes up when a challenge starts, so that its panel and tables start fresh.
   const [starts, setStarts] = useState(0);
   const [solved, setSolved] = useState(loadSolved);
+  useEffect(() => saveSolved(solved), [solved]);
+  const account = useAccount(
+    solved,
+    useCallback((saved: Solved) => setSolved((solved) => addSolved(solved, saved)), []),
+    // What is safe in the account does not stay for the next person at this computer.
+    useCallback((saved: Solved) => {
+      setSolved((solved) => new Map([...solved].filter(([id]) => !saved.has(id))));
+    }, []),
+  );
   // Kept here because each run gets a new player, which would forget it.
   const [speed, setSpeed] = useState<Speed>("normal");
 
@@ -79,11 +90,8 @@ export function App() {
     setStarts((n) => n + 1);
   }
 
-  function markSolved(id: string) {
-    if (solved.has(id)) return;
-    const next = new Set(solved).add(id);
-    setSolved(next);
-    saveSolved(next);
+  function markSolved(id: string, answer: Answer) {
+    setSolved((solved) => addSolved(solved, new Map([[id, answer]])));
   }
 
   /** The next question, or the challenges after the last one. Null for people's own queries. */
@@ -165,7 +173,9 @@ export function App() {
         />
       )}
 
-      {tab === "challenges" && !active && <ChallengeList solved={solved} onStart={startChallenge} />}
+      {tab === "challenges" && !active && (
+        <ChallengeList solved={solved} onStart={startChallenge} account={account} />
+      )}
       {tab === "challenges" && active && (
         <Workspace
           work={attempt}
@@ -181,7 +191,7 @@ export function App() {
               challenge={active.challenge}
               baseline={active.baseline}
               run={run}
-              onSolved={() => markSolved(active.challenge.id)}
+              onSolved={(answer) => markSolved(active.challenge.id, answer)}
               onStartAgain={() => startChallenge(active.challenge.id)}
               onLeave={() => setActive(null)}
               onNext={nextChallenge ? () => startChallenge(nextChallenge.id) : null}

@@ -1,6 +1,6 @@
 # The database for players
 
-This database remembers who solved which challenge. The site does not use it yet, and it will always work without an account.
+This database remembers who solved which challenge. The site also works without an account, and without this database.
 
 | Table | One row for | Holds |
 |---|---|---|
@@ -32,6 +32,14 @@ select relname, relrowsecurity
 from pg_class
 where relname in ('players', 'solved_challenges');
 ```
+
+## Turn on the login
+
+1. In Supabase, open the settings of the **GitHub** sign-in provider and copy the callback URL.
+2. In GitHub, open **Settings → Developer settings → OAuth Apps** and create an app. Use the address of the site as the homepage, and the URL you copied as the authorization callback URL.
+3. Put the app's client ID and client secret into the Supabase settings from step 1, and turn the provider on.
+4. In Supabase's URL settings for sign-in, set the site URL to the address of the site. Add `http://localhost:5173/` to the redirect URLs, to sign in while developing.
+5. Put the project URL and the **publishable** key in [`supabaseProject.ts`](../src/ui/supabaseProject.ts). Both are public. While they are empty, the site hides the login.
 
 Never put the database password or a secret key in this repository. It is public.
 

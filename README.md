@@ -6,7 +6,7 @@ Write a SQL query and watch what a database does to answer it: every page it rea
 
 [![A race to find one user: the index has finished after 3 pages, and the full scan is still going after 96](docs/screenshot.jpg)](https://prathameshchavan27.github.io/query-visualizer/)
 
-It is a small database engine written from scratch in TypeScript. Everything runs in your browser, with no server.
+It is a small database engine written from scratch in TypeScript. Everything runs in your browser, with no server. An optional login can keep your solved challenges on every device.
 
 ## How a query is explained
 
@@ -52,7 +52,7 @@ Each test run makes about 3,000 random queries, runs every method that fits each
 
 ## The database for players
 
-An optional login is being built, so that solved challenges can be saved to an account. Its tables and access rules are in [`supabase`](supabase/README.md), and the tests check them on a real PostgreSQL. The site does not use them yet.
+Signing in with GitHub is optional, and saves solved challenges to an account. It uses Supabase, whose library is loaded only for people who sign in. The tables and access rules are in [`supabase`](supabase/README.md), and the tests check them on a real PostgreSQL.
 
 ## What it supports
 

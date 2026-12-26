@@ -114,6 +114,11 @@ describe.each([
       await expect(asRavi(solve(RAVI))).rejects.toThrow(/duplicate key/);
     });
 
+    it("can safely send the same one again", async () => {
+      await asRavi(`${solve(RAVI)} on conflict (player_id, challenge) do nothing`);
+      expect((await asRavi("select * from solved_challenges")).rows).toHaveLength(1);
+    });
+
     it.each([
       `insert into solved_challenges (player_id, challenge, answer, checked)
        values ('${ASHA}', 'login', ${ANSWER}, true)`,
