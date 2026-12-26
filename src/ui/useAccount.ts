@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  checkAccount,
   deleteAccount,
   findPlayer,
   hasStoredLogin,
@@ -20,7 +21,15 @@ export type AccountState =
   /** Signed in before, but Supabase does not answer. */
   | { kind: "unreachable" }
   /** `account` is null until it has been read; `failed` is about the last try. */
-  | { kind: "signedIn"; playerId: string; account: Account | null; failed: boolean; deleteFailed?: boolean };
+  | {
+      kind: "signedIn";
+      playerId: string;
+      account: Account | null;
+      failed: boolean;
+      deleteFailed?: boolean;
+      /** Challenges whose answers did not pass the check on our server. */
+      removed?: readonly string[];
+    };
 
 export interface AccountControls {
   state: AccountState;
@@ -37,7 +46,8 @@ const NOT_WORKING = "Login is not working right now. Your solved challenges are 
 export function useAccount(
   solved: Solved,
   onLoaded: (solved: Solved) => void,
-  onSignedOut: (saved: Solved) => void,
+  /** These no longer count as solved in this browser. */
+  onRemoved: (ids: readonly string[]) => void,
 ): AccountControls | null {
   const [state, setState] = useState<AccountState>(() =>
     hasAccounts && mayBeSignedIn()
@@ -83,7 +93,7 @@ export function useAccount(
   useEffect(() => {
     if (!playerId) return;
     let isCurrent = true;
-    const update = (change: { account?: Account; failed: boolean }) =>
+    const update = (change: { account?: Account; failed?: boolean; removed?: readonly string[] }) =>
       setState((now) => (isCurrent && now.kind === "signedIn" ? { ...now, ...change } : now));
     syncAccount(playerId, solved).then(
       (account) => {
@@ -95,13 +105,24 @@ export function useAccount(
         }
         update({ account, failed: false });
         onLoaded(account.solved);
+        if (!account.hasUnchecked) return;
+        checkAccount().then(
+          (removed) => {
+            // Also when this is no longer the latest, or the answers would be sent again.
+            if (removed.length === 0) return;
+            onRemoved(removed);
+            setState((now) => (now.kind === "signedIn" ? { ...now, removed } : now));
+          },
+          // The answers are safe, and are checked the next time.
+          () => {},
+        );
       },
       () => update({ failed: true }),
     );
     return () => {
       isCurrent = false;
     };
-  }, [playerId, solved, tries, onLoaded]);
+  }, [playerId, solved, tries, onLoaded, onRemoved]);
 
   const tryAgain = useCallback(() => setTries((n) => n + 1), []);
   if (!hasAccounts) return null;
@@ -117,7 +138,8 @@ export function useAccount(
       signOut().then(
         () => {
           setState({ kind: "signedOut", problem: null });
-          if (saved) onSignedOut(saved);
+          // What is safe in the account does not stay for the next person at this computer.
+          if (saved) onRemoved([...saved.keys()]);
         },
         () => setState({ kind: "unreachable" }),
       );

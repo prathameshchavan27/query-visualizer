@@ -7,7 +7,8 @@
     "dev": "vite",
     "test": "vitest run",
     "typecheck": "tsc -p tsconfig.engine.json && tsc -p tsconfig.json",
-    "build": "npm run typecheck && vite build"
+    "build": "npm run typecheck && vite build",
+    "build:server": "vite build --config vite.server.config.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.121.0",

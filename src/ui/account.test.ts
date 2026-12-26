@@ -7,7 +7,7 @@ const byEmail: Answer = { sql: "SELECT 1", indexes: [{ table: "users", columns: 
 const other: Answer = { sql: "SELECT 2", indexes: [] };
 
 /** Supabase's own library, talking to a stand-in that holds these rows. */
-function fakeProject(rows: { challenge: string; answer: unknown }[], status = 200, players = [{ name: "asha" }]) {
+function fakeProject(rows: { challenge: string; answer: unknown; checked?: boolean }[], status = 200, players = [{ name: "asha" }]) {
   const sent: { url: URL; body: unknown }[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -36,13 +36,15 @@ it("adds to the account only what it does not have yet", async () => {
   expect(account).toEqual({
     name: "asha",
     solved: new Map([["login", other], ["which-column", byEmail]]),
+    hasUnchecked: true,
   });
 });
 
 it("sends nothing when the account has everything", async () => {
-  const { db, sent } = fakeProject([{ challenge: "login", answer: byEmail }]);
-  await syncAccount("a1", new Map([["login", byEmail]]), db);
+  const { db, sent } = fakeProject([{ challenge: "login", answer: byEmail, checked: true }]);
+  const account = await syncAccount("a1", new Map([["login", byEmail]]), db);
   expect(sent).toEqual([]);
+  expect(account?.hasUnchecked).toBe(false);
 });
 
 it("sends nothing when the account was deleted", async () => {

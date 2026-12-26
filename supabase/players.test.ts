@@ -147,6 +147,17 @@ describe.each([
       expect((await asRavi("select checked from solved_challenges")).rows).toEqual([{ checked: true }]);
     });
 
+    it("removes a wrong answer, so that the player can send another", async () => {
+      await asServer(`delete from solved_challenges where player_id = '${RAVI}'`);
+      await asRavi(solve(RAVI));
+      expect((await asRavi("select checked from solved_challenges")).rows).toEqual([{ checked: false }]);
+    });
+
+    it("cannot add answers or remove players", async () => {
+      await expect(asServer(solve(ASHA))).rejects.toThrow(DENIED);
+      await expect(asServer("delete from players")).rejects.toThrow(DENIED);
+    });
+
     it("cannot change the answer itself", async () => {
       await expect(asServer("update solved_challenges set answer = '{}'")).rejects.toThrow(DENIED);
     });

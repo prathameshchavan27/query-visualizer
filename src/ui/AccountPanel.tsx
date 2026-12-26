@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { challenges } from "../engine";
 import type { Solved } from "./solvedChallenges";
 import type { AccountControls } from "./useAccount";
 
@@ -20,7 +21,8 @@ export function AccountPanel({ state, signIn, signOut, deleteAccount, tryAgain, 
         </p>
         <p>
           Supabase, the service that runs the login, also keeps your email address and public
-          GitHub profile. You can delete your account at any time. If you do not sign in, everything stays in this browser.
+          GitHub profile. You can delete your account at any time. If you do not sign in,
+          everything stays in this browser.
         </p>
       </details>
     </div>
@@ -51,6 +53,7 @@ export function AccountPanel({ state, signIn, signOut, deleteAccount, tryAgain, 
         return (
           <>
             {describeSaving(state.account?.name, state.failed)}
+            {describeRemoved(state.removed ?? [])}
             {state.deleteFailed && (
               <p className="form-error">Your account could not be deleted right now. Please try again later.</p>
             )}
@@ -81,6 +84,17 @@ export function AccountPanel({ state, signIn, signOut, deleteAccount, tryAgain, 
           </>
         );
     }
+  }
+
+  function describeRemoved(ids: readonly string[]) {
+    const names = challenges.filter(({ id }) => ids.includes(id) && !solved.has(id)).map(({ name }) => name);
+    if (names.length === 0) return null;
+    return (
+      <p className="form-error">
+        Our server ran your answers again, and {names.map((name) => `“${name}”`).join(" and ")} did not pass. Please solve{" "}
+        {names.length === 1 ? "it" : "them"} again.
+      </p>
+    );
   }
 
   function describeSaving(name: string | undefined, failed: boolean) {

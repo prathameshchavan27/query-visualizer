@@ -22,6 +22,7 @@ export {
   type Challenge,
   type Verdict,
 } from "./challenges";
+export { createAnswerChecker } from "./checkAnswer";
 export { columnsIn } from "./conditions";
 export { estimateRows, type Estimate } from "./estimate";
 export { executeQuery, type QueryResult, type Step } from "./executor";

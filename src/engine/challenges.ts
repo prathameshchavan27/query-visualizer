@@ -125,7 +125,7 @@ export function judge(challenge: Challenge, baseline: Baseline, attempt: Attempt
 }
 
 /** Ignores spacing and a final semicolon. */
-function sameSql(a: string, b: string): boolean {
+export function sameSql(a: string, b: string): boolean {
   const tidy = (sql: string) => sql.replace(/\s+/g, " ").replace(/[\s;]+$/, "").trim();
   return tidy(a) === tidy(b);
 }

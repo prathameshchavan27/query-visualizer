@@ -13,7 +13,7 @@ This database remembers who solved which challenge. The site also works without 
 |---|---|
 | A visitor | nothing |
 | A logged-in player | read their own rows, change their name, add a challenge they solved, delete their account |
-| Our server | read everything, mark answers as checked |
+| Our server | read everything, mark answers as checked, remove wrong answers |
 
 PostgreSQL enforces this itself, in two layers. **Grants** say which columns someone may use, and **row-level security** says which rows. So the rules hold even for someone who skips the website and talks to the database directly.
 
@@ -40,6 +40,24 @@ where relname in ('players', 'solved_challenges');
 3. Put the app's client ID and client secret into the Supabase settings from step 1, and turn the provider on.
 4. In Supabase's URL settings for sign-in, set the site URL to the address of the site. Add `http://localhost:5173/` to the redirect URLs, to sign in while developing.
 5. Put the project URL and the **publishable** key in [`supabaseProject.ts`](../src/ui/supabaseProject.ts). Both are public. While they are empty, the site hides the login.
+
+## Turn on the answer check
+
+The function in [`checkAnswers.ts`](../src/server/checkAnswers.ts) runs a player's new answers again. It uses the same engine as the site, so both always agree. To upload it, also after a change to the engine or the challenges:
+
+```bash
+npx supabase login
+```
+
+```bash
+npm run build:server
+```
+
+```bash
+npx supabase functions deploy check-answers --use-api --remote=YOUR_PROJECT_ID
+```
+
+The project id is the first part of the project URL. Supabase gives the function its own secret key, so there is no key to copy. Until the function is uploaded, answers are saved but stay unchecked.
 
 Never put the database password or a secret key in this repository. It is public.
 
