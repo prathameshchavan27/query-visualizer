@@ -53,4 +53,40 @@ create trigger add_player
   after insert on auth.users
   for each row execute function public.add_player();
 
+-- Row-level security: with this on, a row is hidden unless a policy below allows it.
+alter table public.players enable row level security;
+alter table public.solved_challenges enable row level security;
+
+-- Supabase may give its roles full access to new tables, so start from nothing.
+--   anon          = a visitor who is not logged in
+--   authenticated = a logged-in player
+--   service_role  = our server, which policies do not limit
+revoke all on public.players, public.solved_challenges
+  from public, anon, authenticated, service_role;
+revoke all on function public.add_player() from public, anon, authenticated, service_role;
+
+-- Grants say which columns a role may use. Policies say which rows.
+-- Nothing is granted to anon.
+grant select, update (name) on public.players to authenticated;
+grant select, insert (player_id, challenge, answer) on public.solved_challenges to authenticated;
+grant select on public.players to service_role;
+grant select, update (checked) on public.solved_challenges to service_role;
+
+create policy "Players read their own row" on public.players
+  for select to authenticated
+  using (id = (select auth.uid()));
+
+create policy "Players change their own name" on public.players
+  for update to authenticated
+  using (id = (select auth.uid()))
+  with check (id = (select auth.uid()));
+
+create policy "Players read what they solved" on public.solved_challenges
+  for select to authenticated
+  using (player_id = (select auth.uid()));
+
+create policy "Players add what they solved" on public.solved_challenges
+  for insert to authenticated
+  with check (player_id = (select auth.uid()));
+
 commit;
