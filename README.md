@@ -52,7 +52,7 @@ Each test run makes about 3,000 random queries, runs every method that fits each
 
 ## The database for players
 
-Signing in with GitHub is optional, and saves solved challenges to an account. It uses Supabase, whose library is loaded only for people who sign in. The tables and access rules are in [`supabase`](supabase/README.md), and the tests check them on a real PostgreSQL.
+Signing in with GitHub is optional, and saves solved challenges to an account. A small server function then runs each answer again, with the same engine that runs in the browser, and removes the ones that are wrong. It uses Supabase, whose library is loaded only for people who sign in. The tables and access rules are in [`supabase`](supabase/README.md), and the tests check them on a real PostgreSQL.
 
 ## What it supports
 
@@ -74,3 +74,4 @@ npm run dev
 | `npm test` | Runs all the tests |
 | `npm run typecheck` | Checks the types |
 | `npm run build` | Builds the site into `dist` |
+| `npm run build:server` | Builds the function that checks answers |
