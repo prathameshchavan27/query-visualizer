@@ -79,13 +79,28 @@ export interface Account {
   solved: Solved;
 }
 
-/** Adds what this browser has solved to the account, and gives back what the account holds. */
-export async function syncAccount(playerId: string, solvedHere: Solved, db?: SupabaseClient): Promise<Account> {
+/** Deletes the login, the name and the saved answers for good, then signs out. */
+export async function deleteAccount() {
+  const db = await getClient();
+  await db.rpc("delete_my_account").throwOnError();
+  await signOut();
+}
+
+/**
+ * Adds what this browser has solved to the account, and gives back what the account holds.
+ * Null if the account no longer exists, for example because it was deleted on another device.
+ */
+export async function syncAccount(
+  playerId: string,
+  solvedHere: Solved,
+  db?: SupabaseClient,
+): Promise<Account | null> {
   db ??= await getClient();
   const [player, rows] = await Promise.all([
-    db.from("players").select("name").single().throwOnError(),
+    db.from("players").select("name").maybeSingle().throwOnError(),
     db.from("solved_challenges").select("challenge, answer").throwOnError(),
   ]);
+  if (!player.data) return null;
   const solved = new Map<string, Answer | null>(
     rows.data.map(({ challenge, answer }) => [challenge, isAnswer(answer) ? answer : null]),
   );

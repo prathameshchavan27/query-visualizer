@@ -12,7 +12,7 @@ This database remembers who solved which challenge. The site also works without 
 | Who | Can do |
 |---|---|
 | A visitor | nothing |
-| A logged-in player | read their own rows, change their name, add a challenge they solved |
+| A logged-in player | read their own rows, change their name, add a challenge they solved, delete their account |
 | Our server | read everything, mark answers as checked |
 
 PostgreSQL enforces this itself, in two layers. **Grants** say which columns someone may use, and **row-level security** says which rows. So the rules hold even for someone who skips the website and talks to the database directly.
@@ -24,7 +24,7 @@ A player cannot mark their own answer as checked, because `checked` is not among
 1. Create a free account at [supabase.com](https://supabase.com), then a new project. Choose the free plan and a region near you, and keep the database password in your password manager.
 2. If you are asked about the **Data API**, leave it on. If you are asked whether to **automatically expose new tables**, leave that off. The rules hold either way.
 3. When the project is ready, open the **SQL Editor** and start a new query.
-4. Paste all of [`20261226000000_players.sql`](migrations/20261226000000_players.sql) and click **Run**. Run it once only.
+4. Run each file in [`migrations`](migrations), in the order of their names. Paste the whole file and click **Run**. Run each one once only.
 5. To check the result, run this. Both tables should show `true`:
 
 ```sql

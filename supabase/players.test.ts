@@ -3,7 +3,11 @@
 import { PGlite } from "@electric-sql/pglite";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { challenges } from "../src/engine";
-import migration from "./migrations/20261226000000_players.sql?raw";
+
+/** Every file in migrations, by name, which is also the order to run them in. */
+const migrations = Object.entries(
+  import.meta.glob<string>("./migrations/*.sql", { query: "?raw", import: "default", eager: true }),
+).sort(([a], [b]) => (a < b ? -1 : 1));
 
 const ASHA = "00000000-0000-4000-8000-00000000000a";
 const RAVI = "00000000-0000-4000-8000-00000000000b";
@@ -41,7 +45,7 @@ describe.each([
   beforeAll(async () => {
     db = new PGlite();
     await db.exec(SUPABASE + defaults);
-    await db.exec(migration);
+    for (const [, sql] of migrations) await db.exec(sql);
   });
   afterAll(() => db.close());
 
@@ -171,6 +175,38 @@ describe.each([
 
     it.each(["''", "'  '", "' asha'", "repeat('x', 41)", "E'a\\nb'"])("refuses the name %s", async (name) => {
       await expect(asAsha(`update players set name = ${name}`)).rejects.toThrow(/check constraint/);
+    });
+  });
+
+  describe("deleting an account", () => {
+    const DELETE = "select delete_my_account()";
+    const names = async () => (await db.query("select name from players order by id")).rows;
+
+    it("removes the player's login, name and answers, and nobody else's", async () => {
+      await asAsha(solve(ASHA));
+      await asRavi(DELETE);
+      expect(await names()).toEqual([{ name: "asha" }]);
+      expect((await db.query("select id from auth.users")).rows).toEqual([{ id: ASHA }]);
+      expect((await db.query("select player_id from solved_challenges")).rows).toEqual([{ player_id: ASHA }]);
+    });
+
+    it("does nothing without a player", async () => {
+      await runAs("authenticated", DELETE);
+      expect(await names()).toHaveLength(2);
+    });
+
+    it("is not open to visitors, or to our server", async () => {
+      await expect(asVisitor(DELETE)).rejects.toThrow(DENIED);
+      await expect(asServer(DELETE)).rejects.toThrow(DENIED);
+    });
+
+    it("leaves no way to save with the old login", async () => {
+      await asRavi(DELETE);
+      await expect(asRavi(solve(RAVI))).rejects.toThrow(/foreign key/);
+    });
+
+    it("cannot be done directly", async () => {
+      await expect(asRavi("delete from auth.users")).rejects.toThrow(DENIED);
     });
   });
 

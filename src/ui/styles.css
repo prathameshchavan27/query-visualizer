@@ -61,6 +61,7 @@ details > :not(summary) { margin-top: 12px; }
 .account details { padding: 0; border: 0; }
 .account-state { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .account-state p { flex-basis: 100%; }
+.danger { background: var(--error); }
 
 .workspace { display: grid; grid-template-columns: 2fr 3fr; gap: 24px; align-items: start; }
 .output { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
