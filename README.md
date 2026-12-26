@@ -50,6 +50,10 @@ The engine in `src/engine` contains no browser code. The React screen in `src/ui
 
 Each test run makes about 3,000 random queries, runs every method that fits each one, and checks the answers against **SQLite**, a real database. To check the tests themselves, I added 12 bugs on purpose, and they caught all 12.
 
+## The database for players
+
+An optional login is being built, so that solved challenges can be saved to an account. Its tables and access rules are in [`supabase`](supabase/README.md), and the tests check them on a real PostgreSQL. The site does not use them yet.
+
 ## What it supports
 
 `SELECT` with `WHERE`, `ORDER BY`, `LIMIT` and one inner `JOIN`, plus `AND`, `OR`, `NOT`, `IS NULL` and comparisons.

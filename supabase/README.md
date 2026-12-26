@@ -1,0 +1,46 @@
+# The database for players
+
+This database remembers who solved which challenge. The site does not use it yet, and it will always work without an account.
+
+| Table | One row for | Holds |
+|---|---|---|
+| `players` | each person | a name and when they joined |
+| `solved_challenges` | each challenge a person solved | their answer, when, and whether our server has checked it |
+
+## Who can do what
+
+| Who | Can do |
+|---|---|
+| A visitor | nothing |
+| A logged-in player | read their own rows, change their name, add a challenge they solved |
+| Our server | read everything, mark answers as checked |
+
+PostgreSQL enforces this itself, in two layers. **Grants** say which columns someone may use, and **row-level security** says which rows. So the rules hold even for someone who skips the website and talks to the database directly.
+
+A player cannot mark their own answer as checked, because `checked` is not among the columns they may write.
+
+## Set it up
+
+1. Create a free account at [supabase.com](https://supabase.com), then a new project. Choose the free plan and a region near you, and keep the database password in your password manager.
+2. If you are asked about the **Data API**, leave it on. If you are asked whether to **automatically expose new tables**, leave that off. The rules hold either way.
+3. When the project is ready, open the **SQL Editor** and start a new query.
+4. Paste all of [`20261226000000_players.sql`](migrations/20261226000000_players.sql) and click **Run**. Run it once only.
+5. To check the result, run this. Both tables should show `true`:
+
+```sql
+select relname, relrowsecurity
+from pg_class
+where relname in ('players', 'solved_challenges');
+```
+
+Never put the database password or a secret key in this repository. It is public.
+
+Supabase [pauses free projects](https://supabase.com/docs/guides/platform/free-project-pausing) after about 7 days with little use. It sends an email first, and you can resume the project from its dashboard.
+
+## Change it later
+
+Add a new file to `migrations` instead of editing one that has already been run. A new challenge needs its id added to the list in `solved_challenges`; a test fails if you forget.
+
+## Test it
+
+`npm test` runs the SQL on a real PostgreSQL inside the tests ([PGlite](https://pglite.dev)), with stand-ins for the parts that Supabase provides. No account is needed.
