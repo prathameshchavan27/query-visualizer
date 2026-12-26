@@ -5,3 +5,5 @@ dist
 .env.*
 *.log
 .claude
+supabase/functions
+supabase/.temp

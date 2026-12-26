@@ -1,0 +1,5 @@
+project_id = "query-visualizer"
+
+# Built by `npm run build:server`.
+[functions.check-answers]
+entrypoint = "./functions/check-answers/index.js"
