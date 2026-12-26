@@ -20,7 +20,7 @@ export function AccountPanel({ state, signIn, signOut, deleteAccount, tryAgain, 
         </p>
         <p>
           Supabase, the service that runs the login, also keeps your email address and public
-          GitHub profile. You can delete all of it at any time. If you do not sign in, everything stays in this browser.
+          GitHub profile. You can delete your account at any time. If you do not sign in, everything stays in this browser.
         </p>
       </details>
     </div>
