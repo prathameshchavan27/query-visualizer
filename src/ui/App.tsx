@@ -62,9 +62,8 @@ export function App() {
   const account = useAccount(
     solved,
     useCallback((saved: Solved) => setSolved((solved) => addSolved(solved, saved)), []),
-    // What is safe in the account does not stay for the next person at this computer.
-    useCallback((saved: Solved) => {
-      setSolved((solved) => new Map([...solved].filter(([id]) => !saved.has(id))));
+    useCallback((ids: readonly string[]) => {
+      setSolved((solved) => new Map([...solved].filter(([id]) => !ids.includes(id))));
     }, []),
   );
   // Kept here because each run gets a new player, which would forget it.

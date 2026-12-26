@@ -77,6 +77,8 @@ export async function signOut() {
 export interface Account {
   name: string;
   solved: Solved;
+  /** True if our server has not run every answer again yet. */
+  hasUnchecked: boolean;
 }
 
 /** Deletes the login, the name and the saved answers for good, then signs out. */
@@ -98,7 +100,7 @@ export async function syncAccount(
   db ??= await getClient();
   const [player, rows] = await Promise.all([
     db.from("players").select("name").maybeSingle().throwOnError(),
-    db.from("solved_challenges").select("challenge, answer").throwOnError(),
+    db.from("solved_challenges").select("challenge, answer, checked").throwOnError(),
   ]);
   if (!player.data) return null;
   const solved = new Map<string, Answer | null>(
@@ -116,5 +118,14 @@ export async function syncAccount(
       .throwOnError();
     for (const [id, answer] of missing) solved.set(id, answer);
   }
-  return { name: player.data.name, solved };
+  const hasUnchecked = missing.length > 0 || rows.data.some(({ checked }) => !checked);
+  return { name: player.data.name, solved, hasUnchecked };
+}
+
+/** Asks our server to run the new answers again. Gives back the challenges it removed as wrong. */
+export async function checkAccount(db?: SupabaseClient): Promise<string[]> {
+  db ??= await getClient();
+  const { data, error } = await db.functions.invoke<{ removed: string[] }>("check-answers", { method: "POST" });
+  if (error) throw error;
+  return data?.removed ?? [];
 }
