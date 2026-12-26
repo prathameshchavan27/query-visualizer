@@ -55,6 +55,13 @@ details > :not(summary) { margin-top: 12px; }
 .challenge-list button { margin-top: auto; }
 .solved { color: var(--accent); }
 
+.account { display: grid; gap: 12px; margin-top: 12px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--accent); }
+.account p { margin: 0; line-height: 1.5; }
+.account details p { margin-top: 12px; }
+.account details { padding: 0; border: 0; }
+.account-state { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.account-state p { flex-basis: 100%; }
+
 .workspace { display: grid; grid-template-columns: 2fr 3fr; gap: 24px; align-items: start; }
 .output { display: flex; flex-direction: column; gap: 28px; min-width: 0; }
 section { display: flex; flex-direction: column; gap: 10px; min-width: 0; }

@@ -1,14 +1,16 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { challenges, measureBaseline, type Baseline, type Challenge } from "../engine";
+import { returned } from "./account";
 import { ChallengeList } from "./ChallengeList";
 import { ChallengePanel } from "./ChallengePanel";
 import { addIndexes, isBuiltIn, removeAddedIndexes, statisticsOf, tables } from "./database";
 import { readLink } from "./link";
 import { QuestionMenu } from "./QuestionMenu";
 import { questions } from "./questions";
-import { addSolved, loadSolved, saveSolved, type Answer } from "./solvedChallenges";
+import { addSolved, loadSolved, saveSolved, type Answer, type Solved } from "./solvedChallenges";
 import { StorageView } from "./StorageView";
 import { CHALLENGE_STEPS, LEARN_STEPS } from "./steps";
+import { useAccount } from "./useAccount";
 import type { Speed } from "./usePlayer";
 import { load, save } from "./storage";
 import { Welcome } from "./Welcome";
@@ -43,7 +45,7 @@ const TABS = { learn: "Learn", challenges: "Challenges", tables: "Explore tables
 type Tab = keyof typeof TABS;
 
 export function App() {
-  const [tab, setTab] = useState<Tab>(openedChallenge ? "challenges" : "learn");
+  const [tab, setTab] = useState<Tab>(openedChallenge || returned ? "challenges" : "learn");
   const [learning, setLearning] = useState(
     opened?.kind === "query"
       ? newWork(opened.sql, "read", opened.plan ?? undefined)
@@ -57,6 +59,14 @@ export function App() {
   const [starts, setStarts] = useState(0);
   const [solved, setSolved] = useState(loadSolved);
   useEffect(() => saveSolved(solved), [solved]);
+  const account = useAccount(
+    solved,
+    useCallback((saved: Solved) => setSolved((solved) => addSolved(solved, saved)), []),
+    // What is safe in the account does not stay for the next person at this computer.
+    useCallback((saved: Solved) => {
+      setSolved((solved) => new Map([...solved].filter(([id]) => !saved.has(id))));
+    }, []),
+  );
   // Kept here because each run gets a new player, which would forget it.
   const [speed, setSpeed] = useState<Speed>("normal");
 
@@ -163,7 +173,9 @@ export function App() {
         />
       )}
 
-      {tab === "challenges" && !active && <ChallengeList solved={solved} onStart={startChallenge} />}
+      {tab === "challenges" && !active && (
+        <ChallengeList solved={solved} onStart={startChallenge} account={account} />
+      )}
       {tab === "challenges" && active && (
         <Workspace
           work={attempt}
