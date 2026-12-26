@@ -1,3 +1,4 @@
+import { useState } from "react";
 import type { Solved } from "./solvedChallenges";
 import type { AccountControls } from "./useAccount";
 
@@ -6,7 +7,8 @@ interface Props extends AccountControls {
 }
 
 /** An optional login. Everything works without it. */
-export function AccountPanel({ state, signIn, signOut, tryAgain, solved }: Props) {
+export function AccountPanel({ state, signIn, signOut, deleteAccount, tryAgain, solved }: Props) {
+  const [isAsking, setIsAsking] = useState(false);
   return (
     <div className="account">
       <div className="account-state" role="status">{describe()}</div>
@@ -18,7 +20,7 @@ export function AccountPanel({ state, signIn, signOut, tryAgain, solved }: Props
         </p>
         <p>
           Supabase, the service that runs the login, also keeps your email address and public
-          GitHub profile. If you do not sign in, everything stays in this browser.
+          GitHub profile. You can delete all of it at any time. If you do not sign in, everything stays in this browser.
         </p>
       </details>
     </div>
@@ -31,6 +33,7 @@ export function AccountPanel({ state, signIn, signOut, tryAgain, solved }: Props
       case "signedOut":
         return (
           <>
+            {state.isDeleted && <p>Your account is deleted. Solved challenges are still kept in this browser.</p>}
             {state.problem && <p className="form-error">{state.problem}</p>}
             <p>Sign in to keep your solved challenges on every device. This is optional.</p>
             <button onClick={signIn}>Sign in with GitHub</button>
@@ -48,8 +51,33 @@ export function AccountPanel({ state, signIn, signOut, tryAgain, solved }: Props
         return (
           <>
             {describeSaving(state.account?.name, state.failed)}
-            {state.failed && <button className="tab" onClick={tryAgain}>Connect again</button>}
-            <button className="tab" onClick={signOut}>Sign out</button>
+            {state.deleteFailed && (
+              <p className="form-error">Your account could not be deleted right now. Please try again later.</p>
+            )}
+            {isAsking ? (
+              <>
+                <p>
+                  Delete your login, name and saved answers? This cannot be undone. Solved
+                  challenges stay in this browser.
+                </p>
+                <button
+                  className="danger"
+                  onClick={() => {
+                    setIsAsking(false);
+                    deleteAccount();
+                  }}
+                >
+                  Delete for good
+                </button>
+                <button className="tab" onClick={() => setIsAsking(false)}>Keep my account</button>
+              </>
+            ) : (
+              <>
+                {state.failed && <button className="tab" onClick={tryAgain}>Connect again</button>}
+                <button className="tab" onClick={signOut}>Sign out</button>
+                <button className="tab" onClick={() => setIsAsking(true)}>Delete my account</button>
+              </>
+            )}
           </>
         );
     }

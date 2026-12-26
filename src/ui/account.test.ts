@@ -7,7 +7,7 @@ const byEmail: Answer = { sql: "SELECT 1", indexes: [{ table: "users", columns: 
 const other: Answer = { sql: "SELECT 2", indexes: [] };
 
 /** Supabase's own library, talking to a stand-in that holds these rows. */
-function fakeProject(rows: { challenge: string; answer: unknown }[], status = 200) {
+function fakeProject(rows: { challenge: string; answer: unknown }[], status = 200, players = [{ name: "asha" }]) {
   const sent: { url: URL; body: unknown }[] = [];
   const fetch: typeof globalThis.fetch = async (input, init) => {
     const url = new URL(String(input));
@@ -15,7 +15,7 @@ function fakeProject(rows: { challenge: string; answer: unknown }[], status = 20
       sent.push({ url, body: JSON.parse(String(init.body)) });
       return new Response(null, { status: status === 200 ? 201 : status });
     }
-    return Response.json(url.pathname.endsWith("/players") ? { name: "asha" } : rows, { status });
+    return Response.json(url.pathname.endsWith("/players") ? players : rows, { status });
   };
   const db = createClient("http://project.test", "key", {
     global: { fetch },
@@ -42,6 +42,12 @@ it("adds to the account only what it does not have yet", async () => {
 it("sends nothing when the account has everything", async () => {
   const { db, sent } = fakeProject([{ challenge: "login", answer: byEmail }]);
   await syncAccount("a1", new Map([["login", byEmail]]), db);
+  expect(sent).toEqual([]);
+});
+
+it("sends nothing when the account was deleted", async () => {
+  const { db, sent } = fakeProject([], 200, []);
+  expect(await syncAccount("a1", new Map([["login", byEmail]]), db)).toBe(null);
   expect(sent).toEqual([]);
 });
 

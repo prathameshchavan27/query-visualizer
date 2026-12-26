@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  deleteAccount,
   findPlayer,
   hasStoredLogin,
   mayBeSignedIn,
@@ -13,18 +14,19 @@ import type { Solved } from "./solvedChallenges";
 import { hasAccounts } from "./supabaseProject";
 
 export type AccountState =
-  | { kind: "signedOut"; problem: string | null }
+  | { kind: "signedOut"; problem: string | null; isDeleted?: boolean }
   /** Finding out who is signed in, or on the way to GitHub. */
   | { kind: "busy" }
   /** Signed in before, but Supabase does not answer. */
   | { kind: "unreachable" }
   /** `account` is null until it has been read; `failed` is about the last try. */
-  | { kind: "signedIn"; playerId: string; account: Account | null; failed: boolean };
+  | { kind: "signedIn"; playerId: string; account: Account | null; failed: boolean; deleteFailed?: boolean };
 
 export interface AccountControls {
   state: AccountState;
   signIn: () => void;
   signOut: () => void;
+  deleteAccount: () => void;
   tryAgain: () => void;
 }
 
@@ -86,6 +88,11 @@ export function useAccount(
     syncAccount(playerId, solved).then(
       (account) => {
         if (!isCurrent) return;
+        if (!account) {
+          void signOut();
+          setState({ kind: "signedOut", problem: null, isDeleted: true });
+          return;
+        }
         update({ account, failed: false });
         onLoaded(account.solved);
       },
@@ -113,6 +120,14 @@ export function useAccount(
           if (saved) onSignedOut(saved);
         },
         () => setState({ kind: "unreachable" }),
+      );
+    },
+    deleteAccount: () => {
+      if (state.kind !== "signedIn") return;
+      setState({ kind: "busy" });
+      deleteAccount().then(
+        () => setState({ kind: "signedOut", problem: null, isDeleted: true }),
+        () => setState({ ...state, deleteFailed: true }),
       );
     },
   };
