@@ -53,12 +53,13 @@ export async function findPlayer(): Promise<string | null> {
 
 /** Leaves for GitHub. Fails, staying on this page, if login is not working. */
 export async function signIn() {
-  // A paused project would otherwise leave people on a browser error page.
+  // If the project is paused, or its GitHub login is off, leaving would end on an error page.
   const answer = await fetch(`${PROJECT_URL}/auth/v1/settings`, {
     headers: { apikey: PUBLISHABLE_KEY },
     signal: AbortSignal.timeout(10_000),
   });
-  if (!answer.ok) throw new Error("Login is not available.");
+  const settings = answer.ok ? await answer.json() : null;
+  if (!settings?.external?.github) throw new Error("Login is not available.");
   const { auth } = await getClient();
   const { error } = await auth.signInWithOAuth({
     provider: "github",
