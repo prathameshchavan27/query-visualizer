@@ -1,7 +1,8 @@
 import { challenges } from "../engine";
+import type { Solved } from "./solvedChallenges";
 
 interface Props {
-  solved: ReadonlySet<string>;
+  solved: Solved;
   onStart: (id: string) => void;
 }
 

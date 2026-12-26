@@ -4,13 +4,14 @@ import { addedIndexes } from "./database";
 import { formatCost } from "./formatCost";
 import { isPhone } from "./isPhone";
 import { toPlanRun, type Run } from "./run";
+import type { Answer } from "./solvedChallenges";
 
 interface Props {
   challenge: Challenge;
   baseline: Baseline;
   /** The run on screen, if there is one. */
   run: Run | null;
-  onSolved: () => void;
+  onSolved: (answer: Answer) => void;
   onStartAgain: () => void;
   onLeave: () => void;
   /** Null on the last challenge. */
@@ -28,15 +29,17 @@ export function ChallengePanel(props: Props) {
   const { name, story, fix, goal, hints } = challenge;
 
   // Indexes cannot change while a run is on screen, so counting them here is safe.
-  const verdict = useMemo(() => {
+  const { verdict, answer } = useMemo(() => {
     const planRun = toPlanRun(run);
-    if (!run || !planRun) return null;
-    return judge(challenge, baseline, { sql: run.sql, run: planRun, indexesAdded: addedIndexes().length });
+    if (!run || !planRun) return { verdict: null, answer: null };
+    const answer: Answer = { sql: run.sql, indexes: addedIndexes() };
+    const attempt = { sql: run.sql, run: planRun, indexesAdded: answer.indexes.length };
+    return { verdict: judge(challenge, baseline, attempt), answer };
   }, [challenge, baseline, run]);
   const isSolved = verdict?.kind === "solved";
   useEffect(() => {
-    if (isSolved) onSolved();
-  }, [isSolved, onSolved]);
+    if (isSolved) onSolved(answer!);
+  }, [isSolved, answer, onSolved]);
 
   // The button that starts a challenge is further down the page.
   const panel = useRef<HTMLDivElement>(null);

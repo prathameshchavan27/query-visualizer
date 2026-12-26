@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { challenges, measureBaseline, type Baseline, type Challenge } from "../engine";
 import { ChallengeList } from "./ChallengeList";
 import { ChallengePanel } from "./ChallengePanel";
@@ -6,7 +6,7 @@ import { addIndexes, isBuiltIn, removeAddedIndexes, statisticsOf, tables } from 
 import { readLink } from "./link";
 import { QuestionMenu } from "./QuestionMenu";
 import { questions } from "./questions";
-import { loadSolved, saveSolved } from "./solvedChallenges";
+import { addSolved, loadSolved, saveSolved, type Answer } from "./solvedChallenges";
 import { StorageView } from "./StorageView";
 import { CHALLENGE_STEPS, LEARN_STEPS } from "./steps";
 import type { Speed } from "./usePlayer";
@@ -56,6 +56,7 @@ export function App() {
   // Goes up when a challenge starts, so that its panel and tables start fresh.
   const [starts, setStarts] = useState(0);
   const [solved, setSolved] = useState(loadSolved);
+  useEffect(() => saveSolved(solved), [solved]);
   // Kept here because each run gets a new player, which would forget it.
   const [speed, setSpeed] = useState<Speed>("normal");
 
@@ -79,11 +80,8 @@ export function App() {
     setStarts((n) => n + 1);
   }
 
-  function markSolved(id: string) {
-    if (solved.has(id)) return;
-    const next = new Set(solved).add(id);
-    setSolved(next);
-    saveSolved(next);
+  function markSolved(id: string, answer: Answer) {
+    setSolved((solved) => addSolved(solved, new Map([[id, answer]])));
   }
 
   /** The next question, or the challenges after the last one. Null for people's own queries. */
@@ -181,7 +179,7 @@ export function App() {
               challenge={active.challenge}
               baseline={active.baseline}
               run={run}
-              onSolved={() => markSolved(active.challenge.id)}
+              onSolved={(answer) => markSolved(active.challenge.id, answer)}
               onStartAgain={() => startChallenge(active.challenge.id)}
               onLeave={() => setActive(null)}
               onNext={nextChallenge ? () => startChallenge(nextChallenge.id) : null}
